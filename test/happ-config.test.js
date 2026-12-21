@@ -111,7 +111,7 @@ test('Happ config omits routing for servers with routing disabled and keeps it e
   assert.equal(buildHappConfig({ ...server, routing_enabled: undefined }).routing.rules.length, 5);
 });
 
-test('Happ auto-select splits routing and no-routing servers so disabled nodes get no routing rules', () => {
+test('Happ auto-select stays a single profile per kind even when nodes have different routing', () => {
   const make = (id, routing, extra = {}) => ({ id, name: id, link: link(`${id}.example.com`, '', id),
     origin: 'manual', credential_mode: 'original', traffic_limit: 0, routing_enabled: routing, ...extra });
   const configs = buildHappSubscription([
@@ -120,18 +120,17 @@ test('Happ auto-select splits routing and no-routing servers so disabled nodes g
   ]);
   assert.deepEqual(configs.map(item => item.remarks), [
     'Автовыбор',
-    'Автовыбор (без маршрутизации)',
     'Автовыбор LTE',
     'a', 'b', 'c', 'd', 'lte1', 'lte2'
   ]);
   const routedAuto = configs[0];
   assert.equal(routedAuto.routing.rules.length, 6);
-  const noRoutingAuto = configs[1];
-  assert.deepEqual(noRoutingAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
-  assert.equal(noRoutingAuto.routing.balancers[0].selector.length, 2);
-  assert.deepEqual(noRoutingAuto.outbounds.map(outbound => outbound.tag), ['proxy-0', 'proxy-1', 'direct', 'block']);
-  const lteAuto = configs[2];
-  assert.deepEqual(lteAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
+  assert.equal(routedAuto.routing.balancers[0].selector.length, 4);
+  assert.deepEqual(routedAuto.outbounds.map(outbound => outbound.tag),
+    ['proxy-0', 'proxy-1', 'proxy-2', 'proxy-3', 'direct', 'block']);
+  const lteAuto = configs[1];
+  assert.equal(lteAuto.routing.rules.length, 6);
+  assert.equal(lteAuto.routing.balancers[0].selector.length, 2);
   for (const name of ['c', 'd', 'lte1', 'lte2']) {
     assert.equal(configs.find(item => item.remarks === name).routing, undefined);
   }
@@ -166,7 +165,7 @@ test('Happ source profiles take routing rules from the subscription and omit the
   }
 });
 
-test('Happ auto-select keeps subscription routing profiles and no-routing nodes separate', () => {
+test('Happ auto-select ignores per-node routing profiles while individual nodes keep them', () => {
   const make = (id, routing_profile) => ({ id, name: id, link: link(`${id}.example.com`, '', id),
     origin: 'source', credential_mode: 'original', traffic_limit: 0, routing_profile });
   const profile = {
@@ -177,18 +176,30 @@ test('Happ auto-select keeps subscription routing profiles and no-routing nodes 
   const configs = buildHappSubscription([
     make('a', profile), make('b', profile), make('c', null), make('d', null)
   ]);
-  assert.deepEqual(configs.map(item => item.remarks), [
-    'Автовыбор (Provider)', 'Автовыбор (без маршрутизации)', 'a', 'b', 'c', 'd'
-  ]);
+  assert.deepEqual(configs.map(item => item.remarks), ['Автовыбор', 'a', 'b', 'c', 'd']);
   assert.deepEqual(configs[0].routing.rules, [
     { domain: ['geosite:category-ads'], outboundTag: 'block' },
-    { domain: ['domain:proxy.example'], balancerTag: 'bal' },
-    { domain: ['geosite:category-ru'], outboundTag: 'direct' },
+    { protocol: ['bittorrent'], outboundTag: 'direct' },
+    { domain: ['domain:habr.com', 'domain:apkmirror.com', 'domain:happ.su'], balancerTag: 'bal' },
+    {
+      domain: [
+        'geosite:private', 'domain:ifconfig.me', 'domain:checkip.amazonaws.com', 'domain:ipify.org',
+        'domain:2ip.io', 'domain:ru', 'domain:su', 'domain:xn--p1ai',
+        'geosite:category-ip-geo-detect', 'geosite:apple', 'geosite:apple-pki', 'geosite:f-droid',
+        'geosite:yandex', 'geosite:vk', 'geosite:category-ru'
+      ],
+      outboundTag: 'direct'
+    },
+    { ip: ['geoip:ru', 'geoip:private'], outboundTag: 'direct' },
     { network: 'tcp,udp', balancerTag: 'bal' }
   ]);
-  assert.deepEqual(configs[1].routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
-  assert.deepEqual(configs[2].routing.rules[0], { domain: ['geosite:category-ads'], outboundTag: 'block' });
-  assert.equal(configs[4].routing, undefined);
+  assert.equal(configs[0].routing.balancers[0].selector.length, 4);
+  assert.deepEqual(configs[1].routing.rules, [
+    { domain: ['geosite:category-ads'], outboundTag: 'block' },
+    { domain: ['domain:proxy.example'], outboundTag: 'proxy' },
+    { domain: ['geosite:category-ru'], outboundTag: 'direct' }
+  ]);
+  assert.equal(configs[3].routing, undefined);
 });
 
 

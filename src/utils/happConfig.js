@@ -242,30 +242,21 @@ function buildHappConfigs(servers, options = {}) {
   return servers.map(server => buildHappConfig(server, options)).filter(Boolean);
 }
 
-function autoGroupRemark(base, policy, multiple) {
-  if (!multiple) return base;
-  if (policy.mode === 'none') return `${base} (без маршрутизации)`;
-  if (policy.mode === 'profile') return `${base} (${policy.profile.name || 'маршрутизация'})`;
-  return base;
-}
-
+// A balancer profile carries exactly one routing config, so grouping nodes by
+// routing policy produced several "Автовыбор" entries (including an unneeded
+// "без маршрутизации" one). Routing is already part of each individual
+// connection, so auto-select is always a single profile per kind and uses the
+// standard service routing.
 function autoSelectConfigs(servers, baseRemark, options = {}) {
-  const groups = new Map();
-  for (const server of servers) {
-    const policy = routingPolicy(server);
-    if (!groups.has(policy.key)) groups.set(policy.key, { policy, servers: [] });
-    groups.get(policy.key).servers.push(server);
-  }
-  const multiple = groups.size > 1;
-  return [...groups.values()].map(group => buildHappAutoConfig(group.servers,
-    autoSelectRemark(autoGroupRemark(baseRemark, group.policy, multiple), group.servers), group.policy, options));
+  if (!servers.length) return [];
+  return [buildHappAutoConfig(servers, autoSelectRemark(baseRemark, servers), { key: 'default', mode: 'default' }, options)];
 }
 
 // Auto-selection profiles go first, matching the layout users know from other
 // providers. Ordinary and LTE / base-station nodes are balanced separately so
-// a slow LTE node never wins the common "Автовыбор" profile. Servers with
-// different routing policies are balanced separately so a profile never
-// applies routing rules to a server configured without them.
+// a slow LTE node never wins the common "Автовыбор" profile. Each kind gets a
+// single profile using the standard routing; per-node routing stays on the
+// individual connections.
 function buildHappSubscription(servers, options = {}) {
   const special = server => Boolean(server.special) || isSpecialNodeName(server.name);
   const ordinaryServers = servers.filter(server => !special(server));

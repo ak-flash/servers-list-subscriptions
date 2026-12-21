@@ -82,24 +82,24 @@ test('admin routing toggle persists for manual servers while sources derive rout
   }
 
   // Mixed manual unrouted + routed source: source nodes keep the delivered
-  // routing profile, manual node adds none, and auto-select groups them apart.
+  // routing profile and the manual node adds none, while auto-select stays a
+  // single profile using the standard routing.
   const happ = await (await request('/join/u/happ.json')).json();
   assert.equal(happ.length, 4);
   const manualProfile = happ.find(item => item.remarks === 'Manual no route');
   assert.ok(manualProfile);
   assert.equal(manualProfile.routing, undefined);
-  const routedAuto = happ.find(item => item.remarks === 'Автовыбор (Provider rules)');
+  const routedAuto = happ.find(item => item.remarks === 'Автовыбор');
   assert.ok(routedAuto);
-  assert.equal(routedAuto.routing.rules[0].balancerTag, 'bal');
   assert.deepEqual(routedAuto.routing.rules.map(rule => rule.outboundTag || rule.balancerTag),
-    ['bal', 'bal', 'block', 'block', 'direct', 'direct', 'bal']);
+    ['block', 'direct', 'bal', 'direct', 'direct', 'bal']);
   for (const item of happ.filter(entry => entry.remarks.startsWith('Routed source'))) {
     assert.deepEqual(item.routing.rules.map(rule => rule.outboundTag),
       ['proxy', 'proxy', 'block', 'block', 'direct', 'direct']);
   }
 
-  // A later sync without routing metadata clears the source routing and all
-  // source profiles omit routing rules; only the balancer catch-all remains.
+  // A later sync without routing metadata clears the source routing; source
+  // profiles omit routing rules and auto-select still keeps its standard one.
   sourceResponse = { status: 200, body: sourceBody, headers: { etag: 'two' } };
   const updatedSource = await post(`/admin/subscription-sources/${source.id}`, { _csrf: csrf, name: 'Routed source',
     url: 'https://example.com/sub', sync_interval_seconds: '1800', is_active: '1' }, cookie);
@@ -110,7 +110,7 @@ test('admin routing toggle persists for manual servers while sources derive rout
   assert.equal(unroutedHapp.length, 4);
   const unroutedAuto = unroutedHapp.find(item => item.remarks === 'Автовыбор');
   assert.ok(unroutedAuto);
-  assert.deepEqual(unroutedAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
+  assert.equal(unroutedAuto.routing.rules.length, 6);
   for (const item of unroutedHapp.filter(entry => entry !== unroutedAuto)) {
     assert.equal(item.routing, undefined);
   }
