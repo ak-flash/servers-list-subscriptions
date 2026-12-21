@@ -189,10 +189,10 @@ Each array item corresponds to one server from the subscription and contains its
 
 The first items are auto-select profiles:
 
-- **Автовыбор** — combines ordinary nodes into one profile; Happ picks the fastest one via `leastPing` (Xray `burstObservatory` + balancer). The profile always uses the service’s standard routing (built-in or changed in Settings); individual connections keep their own routing.
+- **Автовыбор** — combines ordinary nodes into one profile; Happ picks the fastest one via `leastPing` (Xray `burstObservatory` + balancer). If all nodes share the same routing, the profile uses it; otherwise it uses the service’s standard routing. An unrouted group stays unrouted, exactly like its individual connections.
 - **Автовыбор LTE** — the same for LTE / base-station / white-list nodes. When the source reports remaining traffic, it is appended to the profile name: `Автовыбор LTE | Осталось: 78.9 GB`.
 
-A profile is added only when its group has at least two nodes. Remaining traffic and expiry from the source `subscription-userinfo` are also reflected in LTE node names and the subscription `expire` header.
+A profile is added only when its group has at least two nodes. Node availability is checked over HTTPS with `https://www.gstatic.com/generate_204`, so a node that only passes a reachability check or breaks TLS will not win the balancer. Until Happ has measurements, the fallback is a service-verified node when the group has one, not an arbitrary manual one. Remaining traffic and expiry from the source `subscription-userinfo` are also reflected in LTE node names and the subscription `expire` header.
 
 The response also carries the `announce` header — Happ renders it as a caption under the subscription name, for example `🟢 Остаток трафика LTE: 78.9/80 GB`. When the source has no traffic data but an expiry date is known, the caption becomes `📆 Осталось: N дн.`.
 

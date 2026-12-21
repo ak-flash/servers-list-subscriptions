@@ -98,8 +98,9 @@ test('admin routing toggle persists for manual servers while sources derive rout
       ['proxy', 'proxy', 'block', 'block', 'direct', 'direct']);
   }
 
-  // A later sync without routing metadata clears the source routing; source
-  // profiles omit routing rules and auto-select still keeps its standard one.
+  // A later sync without routing metadata clears the source routing; all three
+  // nodes are unrouted, so the single auto-select follows them and has no
+  // split-routing rules.
   sourceResponse = { status: 200, body: sourceBody, headers: { etag: 'two' } };
   const updatedSource = await post(`/admin/subscription-sources/${source.id}`, { _csrf: csrf, name: 'Routed source',
     url: 'https://example.com/sub', sync_interval_seconds: '1800', is_active: '1' }, cookie);
@@ -110,7 +111,7 @@ test('admin routing toggle persists for manual servers while sources derive rout
   assert.equal(unroutedHapp.length, 4);
   const unroutedAuto = unroutedHapp.find(item => item.remarks === 'Автовыбор');
   assert.ok(unroutedAuto);
-  assert.equal(unroutedAuto.routing.rules.length, 6);
+  assert.deepEqual(unroutedAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
   for (const item of unroutedHapp.filter(entry => entry !== unroutedAuto)) {
     assert.equal(item.routing, undefined);
   }

@@ -83,6 +83,11 @@ test('Happ subscription adds leastPing auto-select profiles for ordinary and LTE
     tag: 'bal', selector: ['proxy-0', 'proxy-1'], strategy: { type: 'leastPing' }, fallbackTag: 'proxy-0'
   }]);
   assert.deepEqual(ordinary.burstObservatory.subjectSelector, ['proxy']);
+  // HTTPS probes are harder to satisfy with a captive portal or a node that
+  // only forwards the TCP handshake; more samples make a flaky LTE link usable.
+  assert.deepEqual(ordinary.burstObservatory.pingConfig, {
+    destination: 'https://www.gstatic.com/generate_204', interval: '2m', timeout: '10s', sampling: 3
+  });
   assert.equal(ordinary.routing.rules.find(rule => rule.domain?.includes('domain:habr.com')).balancerTag, 'bal');
   assert.equal(ordinary.routing.rules.find(rule => rule.domain?.includes('domain:habr.com')).outboundTag, undefined);
   assert.deepEqual(ordinary.routing.rules.at(-1), { network: 'tcp,udp', balancerTag: 'bal' });
@@ -90,6 +95,27 @@ test('Happ subscription adds leastPing auto-select profiles for ordinary and LTE
 
   // A single node already is a choice; no redundant auto profile.
   assert.deepEqual(buildHappSubscription([servers[0], servers[2]]).map(item => item.remarks), ['Finland', 'Germany LTE']);
+});
+
+test('Happ auto-select prefers a health-checked node as its fallback', () => {
+  const manual = { id: 'manual', name: 'Manual LTE', link: link('manual.example.com', '', 'Manual LTE'),
+    origin: 'manual', credential_mode: 'original', traffic_limit: 0, special: true };
+  const checked = { id: 'checked', name: 'Checked LTE', link: link('checked.example.com', '', 'Checked LTE'),
+    origin: 'source', credential_mode: 'original', traffic_limit: 0, special: true,
+    latency_ms: 42, last_checked_at: Date.now(), checked_address: '203.0.113.7' };
+  const configs = buildHappSubscription([manual, checked]);
+  const auto = configs.find(item => item.remarks === 'Автовыбор LTE');
+  assert.deepEqual(auto.routing.balancers[0].selector, ['proxy-0', 'proxy-1']);
+  // leastPing may have no data on the first run; the fallback must be the node
+  // the service actually verified instead of the unprobed manual one.
+  assert.equal(auto.routing.balancers[0].fallbackTag, 'proxy-1');
+});
+
+test('Happ auto-select falls back to the first node when nothing is verified', () => {
+  const manual = id => ({ id, name: `${id} LTE`, link: link(`${id}.example.com`, '', `${id} LTE`),
+    origin: 'manual', credential_mode: 'original', traffic_limit: 0, special: true });
+  const auto = buildHappSubscription([manual('a'), manual('b')]).find(item => item.remarks === 'Автовыбор LTE');
+  assert.equal(auto.routing.balancers[0].fallbackTag, 'proxy-0');
 });
 
 test('Happ auto-select label is omitted when LTE sources report different quotas', () => {
@@ -129,7 +155,7 @@ test('Happ auto-select stays a single profile per kind even when nodes have diff
   assert.deepEqual(routedAuto.outbounds.map(outbound => outbound.tag),
     ['proxy-0', 'proxy-1', 'proxy-2', 'proxy-3', 'direct', 'block']);
   const lteAuto = configs[1];
-  assert.equal(lteAuto.routing.rules.length, 6);
+  assert.deepEqual(lteAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
   assert.equal(lteAuto.routing.balancers[0].selector.length, 2);
   for (const name of ['c', 'd', 'lte1', 'lte2']) {
     assert.equal(configs.find(item => item.remarks === name).routing, undefined);
@@ -200,6 +226,24 @@ test('Happ auto-select ignores per-node routing profiles while individual nodes 
     { domain: ['geosite:category-ru'], outboundTag: 'direct' }
   ]);
   assert.equal(configs[3].routing, undefined);
+});
+
+test('Happ auto-select reuses a routing profile shared by every node', () => {
+  const profile = {
+    name: 'Provider', globalProxy: true, domainStrategy: 'IPIfNonMatch', routeOrder: ['block', 'proxy', 'direct'],
+    proxySites: ['domain:proxy.example'], proxyIp: [], blockSites: ['geosite:category-ads'], blockIp: [],
+    directSites: ['geosite:category-ru'], directIp: []
+  };
+  const make = id => ({ id, name: id, link: link(`${id}.example.com`, '', id),
+    origin: 'source', credential_mode: 'original', traffic_limit: 0, routing_profile: profile });
+  const configs = buildHappSubscription([make('a'), make('b')]);
+  assert.deepEqual(configs.map(item => item.remarks), ['Автовыбор', 'a', 'b']);
+  assert.deepEqual(configs[0].routing.rules, [
+    { domain: ['geosite:category-ads'], outboundTag: 'block' },
+    { domain: ['domain:proxy.example'], balancerTag: 'bal' },
+    { domain: ['geosite:category-ru'], outboundTag: 'direct' },
+    { network: 'tcp,udp', balancerTag: 'bal' }
+  ]);
 });
 
 

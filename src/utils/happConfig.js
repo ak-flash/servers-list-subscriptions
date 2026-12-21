@@ -9,10 +9,12 @@ const AUTO_SELECT_LTE_REMARK = 'Автовыбор LTE';
 // Happ uses burstObservatory + a leastPing balancer to pick the fastest node
 // inside one JSON profile. The selector prefix "proxy" covers proxy-0, proxy-1…
 const AUTO_SELECT_PING = {
-  destination: 'http://www.gstatic.com/generate_204',
-  interval: '5m',
+  // HTTPS, not plain HTTP: a node that only passes a TCP/HTTP handshake or
+  // intercepts TLS must not win the balancer.
+  destination: 'https://www.gstatic.com/generate_204',
+  interval: '2m',
   timeout: '10s',
-  sampling: 2
+  sampling: 3
 };
 
 function happDns() {
@@ -197,18 +199,33 @@ function autoSelectRemark(base, servers) {
   return label ? `${base} | Осталось: ${label}` : base;
 }
 
+// Manual servers are delivered without probe data, so an unverified first node
+// may be exactly the one that does not work. Source nodes are only delivered
+// after a successful health check; prefer one of those as the balancer's last
+// resort. leastPing keeps choosing the fastest node while measurements exist.
+function fallbackCandidate(server) {
+  return server && server.origin === 'source' && Number.isFinite(server.latency_ms) &&
+    server.latency_ms >= 0 && Boolean(server.last_checked_at);
+}
+
 // One JSON profile with all outbounds and a leastPing balancer, so Happ shows
 // a single "Автовыбор" entry instead of asking the user to pick a node.
 function buildHappAutoConfig(servers, remarks, policy, { routing = null } = {}) {
   if (!Array.isArray(servers) || servers.length < 2) return null;
-  const proxies = servers.map(buildHappOutbound).filter(Boolean);
+  const proxies = servers.map(server => {
+    const proxy = buildHappOutbound(server);
+    return proxy ? { server, proxy } : null;
+  }).filter(Boolean);
   if (proxies.length < 2) return null;
-  const outbounds = proxies.map((proxy, index) => ({ ...proxy.outbound, tag: `proxy-${index}` }));
+  const outbounds = proxies.map(({ proxy }, index) => ({ ...proxy.outbound, tag: `proxy-${index}` }));
+  const verifiedIndex = proxies.findIndex(({ server }) => fallbackCandidate(server));
   const balancers = [{
     tag: 'bal',
     selector: outbounds.map(outbound => outbound.tag),
     strategy: { type: 'leastPing' },
-    fallbackTag: outbounds[0].tag
+    // If no probe result is available yet, leastPing returns an empty tag and
+    // Xray uses this node. Never prefer an unverified node over a checked one.
+    fallbackTag: outbounds[verifiedIndex >= 0 ? verifiedIndex : 0].tag
   }];
   if (typeof policy === 'boolean') policy = policy ? { mode: 'default' } : { mode: 'none' };
   if (!policy || !policy.mode) policy = servers.every(routingEnabled) ? { mode: 'default' } : { mode: 'none' };
@@ -244,19 +261,22 @@ function buildHappConfigs(servers, options = {}) {
 
 // A balancer profile carries exactly one routing config, so grouping nodes by
 // routing policy produced several "Автовыбор" entries (including an unneeded
-// "без маршрутизации" one). Routing is already part of each individual
-// connection, so auto-select is always a single profile per kind and uses the
-// standard service routing.
+// "без маршрутизации" one). Instead, each kind keeps a single profile: it uses
+// the routing shared by all its nodes, or the standard service routing when the
+// nodes disagree. An all-unrouted group stays unrouted, exactly like its
+// individual connections.
 function autoSelectConfigs(servers, baseRemark, options = {}) {
   if (!servers.length) return [];
-  return [buildHappAutoConfig(servers, autoSelectRemark(baseRemark, servers), { key: 'default', mode: 'default' }, options)];
+  const policies = servers.map(routingPolicy);
+  const shared = policies.every(policy => policy.key === policies[0].key);
+  const policy = shared ? policies[0] : { key: 'default', mode: 'default' };
+  return [buildHappAutoConfig(servers, autoSelectRemark(baseRemark, servers), policy, options)];
 }
 
 // Auto-selection profiles go first, matching the layout users know from other
 // providers. Ordinary and LTE / base-station nodes are balanced separately so
 // a slow LTE node never wins the common "Автовыбор" profile. Each kind gets a
-// single profile using the standard routing; per-node routing stays on the
-// individual connections.
+// single profile; per-node routing stays on the individual connections.
 function buildHappSubscription(servers, options = {}) {
   const special = server => Boolean(server.special) || isSpecialNodeName(server.name);
   const ordinaryServers = servers.filter(server => !special(server));
