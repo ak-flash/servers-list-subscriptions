@@ -42,7 +42,9 @@ function happRouting(useBalancer = false) {
   const rules = [
     { domain: ['geosite:category-ads'], outboundTag: 'block' },
     { protocol: ['bittorrent'], outboundTag: 'direct' },
-    { domain: ['domain:habr.com', 'domain:apkmirror.com'], ...proxyRoute },
+    // happ.su is a foreign .su site that the blanket "domain:su" rule would
+    // otherwise send direct and make unreachable behind RU ISP blocks.
+    { domain: ['domain:habr.com', 'domain:apkmirror.com', 'domain:happ.su'], ...proxyRoute },
     {
       domain: [
         'geosite:private',

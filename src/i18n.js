@@ -596,6 +596,7 @@ const dictionaries = {
      'Подписки': 'Subscriptions',
      'Нет подписок': 'No subscriptions',
      'Ссылка': 'Link',
+     'Ссылки': 'Links',
      'Удалить сервер {name}': 'Delete server {name}',
      'Показаны {from}–{to} из {total} пользователей': 'Showing {from}–{to} of {total} users',
      'Каталог узлов': 'Node catalog',

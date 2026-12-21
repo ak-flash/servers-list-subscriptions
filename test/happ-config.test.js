@@ -11,6 +11,7 @@ test('Happ config wraps a VLESS server with routing, DNS, inbounds and standard 
   assert.equal(config.routing.domainMatcher, 'hybrid');
   assert.equal(config.routing.rules.length, 5);
   assert.deepEqual(config.routing.rules.map(rule => rule.outboundTag), ['block', 'direct', 'proxy', 'direct', 'direct']);
+  assert.ok(config.routing.rules[2].domain.includes('domain:happ.su'), 'happ.su must bypass the blanket .su direct rule');
   assert.equal(config.dns.queryStrategy, 'UseIPv4');
   assert.equal(config.inbounds.length, 3);
   assert.deepEqual(config.outbounds.map(outbound => outbound.tag), ['proxy', 'direct', 'block']);
