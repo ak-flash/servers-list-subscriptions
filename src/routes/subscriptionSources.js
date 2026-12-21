@@ -219,8 +219,23 @@ module.exports = function subscriptionSourceRoutes({ config, getConfig, schedule
     // Disabled sources cannot deliver nodes, so the assignment form hides them.
     const allSources = sourceList();
     const sources = allSources.filter(source => source.is_active);
+    let servers = db.all(`
+      SELECT s.*, us.sort_order AS user_server_sort_order, us.server_id AS assigned_server_id
+      FROM servers s
+      LEFT JOIN user_servers us ON us.server_id = s.id AND us.user_id = ?
+      WHERE s.is_active = 1
+      ORDER BY CASE WHEN us.server_id IS NULL THEN 1 ELSE 0 END ASC,
+        COALESCE(us.sort_order, s.sort_order, 0) ASC,
+        s.sort_order ASC, s.created_at DESC, s.id DESC
+    `, [user.id]).map(server => ({ ...server, ...extractHostPortFromLink(server.link) }));
+    if (values?.server_order !== undefined) {
+      const order = selected(values.server_order);
+      const positions = new Map(order.map((id, index) => [id, index]));
+      servers.sort((a, b) => (positions.has(a.id) ? positions.get(a.id) : Number.MAX_SAFE_INTEGER) -
+        (positions.has(b.id) ? positions.get(b.id) : Number.MAX_SAFE_INTEGER));
+    }
     res.status(error ? 400 : 200).render('user-servers', {
-      user, servers: db.all('SELECT * FROM servers WHERE is_active = 1 ORDER BY name, id').map(server => ({ ...server, ...extractHostPortFromLink(server.link) })),
+      user, servers,
       assignedIds: values ? selected(values.servers) : assigned.map(server => server.server_id),
       uuidMap: values?.uuids || Object.fromEntries(assigned.map(server => [server.server_id, server.uuid])),
       sources, disabledSourceCount: allSources.length - sources.length, bindings: db.all('SELECT * FROM user_subscription_sources WHERE user_id = ?', [user.id]),

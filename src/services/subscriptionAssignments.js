@@ -30,16 +30,20 @@ function saveAssignments(userId, input, options = {}) {
   }
   const serverIds = ids(input.servers);
   const sourceIds = ids(input.sources);
-  const existing = new Map(db.getUserServerAssignments(userId).map(row => [row.server_id, row.uuid]));
+  const serverOrder = input.server_order === undefined ? null : ids(input.server_order);
+  const orderMap = new Map((serverOrder || serverIds).map((id, index) => [id, index]));
+  const existing = new Map(db.getUserServerAssignments(userId).map(row => [row.server_id, { uuid: row.uuid, sortOrder: row.sort_order }]));
   const submittedUuids = input.uuids || {};
-  const manual = serverIds.map(id => {
+  const manual = serverIds.map((id, index) => {
     const server = db.get('SELECT * FROM servers WHERE id = ? AND is_active = 1', [id]);
     if (!server) throw new SubscriptionError('validation', 'Один из выбранных серверов не найден или отключён. Обновите страницу.');
-    const existingUuid = existing.get(id);
+    const existingRow = existing.get(id);
+    const existingUuid = existingRow?.uuid;
+    const sortOrder = orderMap.has(id) ? orderMap.get(id) : index;
     // Servers in original mode always issue the link's own credential, so a
     // per-user UUID is kept only as a dormant value for a possible mode switch.
     if (server.credential_mode === 'original') {
-      return { id, uuid: existingUuid || crypto.randomUUID() };
+      return { id, uuid: existingUuid || crypto.randomUUID(), sortOrder };
     }
     const requested = submittedUuids[id];
     if (requested !== undefined && typeof requested !== 'string') throw new SubscriptionError('validation', 'Проверьте UUID сервера.');
@@ -48,7 +52,7 @@ function saveAssignments(userId, input, options = {}) {
     if (uuid.length > 256 || /[\r\n\u0000]/.test(uuid) || /[@\s]/.test(uuid)) {
       throw new SubscriptionError('validation', 'Укажите credential без пробелов и символов @.');
     }
-    return { id, uuid };
+    return { id, uuid, sortOrder };
   });
   const bindings = sourceIds.map(id => {
     if (!db.get('SELECT id FROM subscription_sources WHERE id = ?', [id])) throw new SubscriptionError('validation', 'Один из выбранных источников удалён. Обновите страницу.');
@@ -61,8 +65,9 @@ function saveAssignments(userId, input, options = {}) {
   });
   db.transaction(() => {
     for (const server of manual) {
-      db.run(`INSERT INTO user_servers (user_id, server_id, uuid) VALUES (?, ?, ?)
-        ON CONFLICT(user_id, server_id) DO UPDATE SET uuid = excluded.uuid`, [userId, server.id, server.uuid]);
+      db.run(`INSERT INTO user_servers (user_id, server_id, uuid, sort_order) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id, server_id) DO UPDATE SET uuid = excluded.uuid, sort_order = excluded.sort_order`,
+      [userId, server.id, server.uuid, server.sortOrder]);
     }
     for (const old of existing.keys()) if (!serverIds.includes(old)) db.run('DELETE FROM user_servers WHERE user_id = ? AND server_id = ?', [userId, old]);
     const now = Date.now();
@@ -105,7 +110,8 @@ function assignServerToAllUsers(serverId) {
   db.transaction(() => {
     for (const user of users) {
       if (assigned.has(user.id)) continue;
-      db.run('INSERT INTO user_servers (user_id, server_id, uuid) VALUES (?, ?, ?)', [user.id, serverId, crypto.randomUUID()]);
+      const nextOrder = db.get('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM user_servers WHERE user_id = ?', [user.id]).next_order;
+      db.run('INSERT INTO user_servers (user_id, server_id, uuid, sort_order) VALUES (?, ?, ?, ?)', [user.id, serverId, crypto.randomUUID(), nextOrder]);
     }
   });
   return users.length;

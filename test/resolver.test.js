@@ -187,6 +187,24 @@ test('resolver: original credentials, manual overrides, dedupe/refill, priority,
   assert.equal(resolveUserSubscription('u', now, settings).user, null);
 });
 
+test('resolver: manual servers follow per-user assignment order', async t => {
+  await db.initDb({ filePath: ':memory:' });
+  t.after(db.closeDb);
+  db.run("INSERT INTO users (id, username) VALUES ('order', 'Order')");
+  for (const id of ['srv-a', 'srv-b', 'srv-c']) {
+    db.run('INSERT INTO servers (id, name, link, sort_order) VALUES (?, ?, ?, ?)',
+      [id, id, link(`${id}.example.com`), { 'srv-a': 0, 'srv-b': 1, 'srv-c': 2 }[id]]);
+  }
+  const settings = config();
+  const now = Date.now();
+  saveAssignments('order', { servers: ['srv-a', 'srv-b', 'srv-c'], server_order: ['srv-c', 'srv-a', 'srv-b'] });
+  assert.deepEqual(resolveUserSubscription('order', now, settings).servers.map(server => server.id), ['srv-c', 'srv-a', 'srv-b']);
+  saveAssignments('order', { servers: ['srv-a', 'srv-b', 'srv-c'], server_order: ['srv-b', 'srv-c', 'srv-a'] });
+  assert.deepEqual(resolveUserSubscription('order', now, settings).servers.map(server => server.id), ['srv-b', 'srv-c', 'srv-a']);
+  saveAssignments('order', { servers: ['srv-a', 'srv-c'], server_order: ['srv-c', 'srv-b', 'srv-a'] });
+  assert.deepEqual(resolveUserSubscription('order', now, settings).servers.map(server => server.id), ['srv-c', 'srv-a']);
+});
+
 test('resolver exposes service gates and persisted stability, and tolerates malformed gate JSON', async t => {
   await db.initDb({ filePath: ':memory:' });
   t.after(db.closeDb);

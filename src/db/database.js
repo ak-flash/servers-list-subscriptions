@@ -126,9 +126,25 @@ function getPaginatedServers({ search = '', status = 'all', page = 1, perPage = 
   const total = connection.get(`SELECT COUNT(*) AS total FROM servers${where}`, params).total;
   const totalPages = Math.max(1, Math.ceil(total / perPage));
   const currentPage = Math.min(Math.max(Number.parseInt(page, 10) || 1, 1), totalPages);
-  const rows = connection.all(`SELECT * FROM servers${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+  const rows = connection.all(`SELECT * FROM servers${where} ORDER BY sort_order ASC, created_at DESC, id DESC LIMIT ? OFFSET ?`,
     [...params, perPage, (currentPage - 1) * perPage]);
   return { rows, total, page: currentPage, perPage, totalPages };
+}
+
+function reorderServers(orderIds) {
+  const current = connection.all('SELECT id FROM servers ORDER BY sort_order ASC, created_at DESC, id DESC').map(row => row.id);
+  const existing = new Set(current);
+  const requested = orderIds.filter(id => existing.has(id));
+  if (!requested.length) return current;
+  const requestedSet = new Set(requested);
+  let cursor = 0;
+  // Replace only the positions occupied by the submitted IDs. This makes the
+  // endpoint work for both the complete list and a filtered/paginated page.
+  const merged = current.map(id => requestedSet.has(id) ? requested[cursor++] : id);
+  connection.transaction(() => {
+    merged.forEach((id, index) => connection.run('UPDATE servers SET sort_order = ? WHERE id = ?', [index, id]));
+  });
+  return merged;
 }
 
 function getPaginatedUsers({ search = '', status = 'all', page = 1, perPage = 10, month = null } = {}) {
@@ -208,7 +224,7 @@ function getUserServerUuid(userId, serverId) {
 
 function getUserServersWithUuid(userId) {
   const stmt = db.prepare(`
-    SELECT s.*, us.uuid as user_server_uuid,
+    SELECT s.*, us.uuid as user_server_uuid, us.sort_order as user_server_sort_order,
       COALESCE(st.upload_bytes, 0) as total_upload,
       COALESCE(st.download_bytes, 0) as total_download,
       COALESCE(st.total_bytes, 0) as total_traffic
@@ -220,6 +236,7 @@ function getUserServersWithUuid(userId) {
       ORDER BY latest.recorded_at DESC, latest.id DESC LIMIT 1
     )
     WHERE us.user_id = ? AND s.is_active = 1
+    ORDER BY us.sort_order ASC, s.sort_order ASC, s.id ASC
   `);
   stmt.bind([userId]);
   const rows = [];
@@ -231,12 +248,12 @@ function getUserServersWithUuid(userId) {
 }
 
 function getUserServerAssignments(userId) {
-  const stmt = db.prepare('SELECT server_id, uuid FROM user_servers WHERE user_id = ?');
+  const stmt = db.prepare('SELECT server_id, uuid, sort_order FROM user_servers WHERE user_id = ?');
   stmt.bind([userId]);
   const rows = [];
   while (stmt.step()) {
     const obj = stmt.getAsObject();
-    rows.push({ server_id: obj.server_id, uuid: obj.uuid });
+    rows.push({ server_id: obj.server_id, uuid: obj.uuid, sort_order: obj.sort_order });
   }
   stmt.free();
   return rows;
@@ -588,6 +605,7 @@ module.exports = {
   getTrafficSnapshots,
   createTrafficSnapshot,
   getPaginatedServers,
+  reorderServers,
   getPaginatedUsers,
   getAllUsersTraffic,
   getUserServerUuid,

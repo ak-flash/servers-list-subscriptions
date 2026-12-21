@@ -13,7 +13,7 @@ test('fresh database, nested rollback, persistence and cascading source/user del
   const filePath = path.join(directory, 'test.db');
   t.after(() => { db.closeDb(); fs.rmSync(directory, { recursive: true, force: true }); });
   await db.initDb({ filePath });
-  assert.equal(db.get('SELECT count(*) AS n FROM schema_migrations').n, 21);
+  assert.equal(db.get('SELECT count(*) AS n FROM schema_migrations').n, 22);
   db.transaction(() => {
     db.run('INSERT INTO users (id, username) VALUES (?, ?)', ['u', 'user']);
     assert.throws(() => db.transaction(() => {
@@ -38,7 +38,7 @@ test('fresh database, nested rollback, persistence and cascading source/user del
   assert.equal(db.get('PRAGMA foreign_keys').foreign_keys, 1);
   db.closeDb();
   await db.initDb({ filePath });
-  assert.equal(db.get('SELECT count(*) AS n FROM schema_migrations').n, 21);
+  assert.equal(db.get('SELECT count(*) AS n FROM schema_migrations').n, 22);
   assert.equal(db.get('SELECT count(*) AS n FROM user_subscription_sources').n, 1);
   db.run("DELETE FROM users WHERE id = 'u'");
   assert.equal(db.get('SELECT count(*) AS n FROM user_subscription_sources').n, 0);
@@ -151,6 +151,22 @@ test('dashboard pagination filters servers and users on the server side', async 
   const injectionPayload = "' OR 1=1 --";
   assert.equal(db.getPaginatedUsers({ search: injectionPayload }).total, 0);
   assert.equal(db.getPaginatedServers({ search: injectionPayload }).total, 0);
+});
+
+test('manual servers can be reordered globally, including a filtered subset', async t => {
+  await db.initDb({ filePath: ':memory:' });
+  t.after(db.closeDb);
+  for (const [id, createdAt] of [['srv-a', '2026-01-01 00:00:00'], ['srv-b', '2026-01-02 00:00:00'], ['srv-c', '2026-01-03 00:00:00']]) {
+    db.run('INSERT INTO servers (id, name, link, is_active, created_at) VALUES (?, ?, ?, 1, ?)',
+      [id, id, `vless://00000000-0000-4000-8000-000000000001@${id}.example.com:443#${id}`, createdAt]);
+  }
+  assert.deepEqual(db.getPaginatedServers({ perPage: 10 }).rows.map(server => server.id), ['srv-c', 'srv-b', 'srv-a']);
+  assert.deepEqual(db.reorderServers(['srv-a', 'srv-c', 'srv-b']), ['srv-a', 'srv-c', 'srv-b']);
+  assert.deepEqual(db.getPaginatedServers({ perPage: 10 }).rows.map(server => server.id), ['srv-a', 'srv-c', 'srv-b']);
+  // Reordering a filtered/paginated subset replaces only the positions held by
+  // those servers and leaves all other servers in their existing slots.
+  assert.deepEqual(db.reorderServers(['srv-b', 'srv-a']), ['srv-b', 'srv-c', 'srv-a']);
+  assert.deepEqual(db.getPaginatedServers({ search: 'srv-', perPage: 2 }).rows.map(server => server.id), ['srv-b', 'srv-c']);
 });
 
 test('legacy host-based schema migrates without losing IDs, disabled state or assignments', async t => {

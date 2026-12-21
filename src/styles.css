@@ -589,3 +589,58 @@ button[aria-busy="true"] {
 @media (min-width: 768px) {
   .nav-link[data-active="true"] { border-radius: 0.5rem; }
 }
+
+/* Drag-and-drop ordering for manual servers and assignments */
+.sortable-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  border: 1px solid rgb(203 213 225);
+  border-radius: 0.5rem;
+  background: rgb(248 250 252);
+  color: rgb(100 116 139);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.sortable-handle:hover {
+  background: rgb(241 245 249);
+  color: rgb(51 65 85);
+}
+
+.sortable-handle:active {
+  cursor: grabbing;
+}
+
+.dark .sortable-handle {
+  border-color: rgb(71 85 105);
+  background: rgb(30 41 59);
+  color: rgb(148 163 184);
+}
+
+.dark .sortable-handle:hover {
+  background: rgb(51 65 85);
+  color: rgb(226 232 240);
+}
+
+.sortable-item.is-dragging {
+  opacity: 0.45;
+}
+
+.sortable-drop-before,
+.sortable-drop-after {
+  outline: 2px solid rgb(37 99 235);
+  outline-offset: -2px;
+}
+
+.sortable-drop-before {
+  box-shadow: inset 0 3px 0 rgb(37 99 235);
+}
+
+.sortable-drop-after {
+  box-shadow: inset 0 -3px 0 rgb(37 99 235);
+}

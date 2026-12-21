@@ -695,7 +695,14 @@ const dictionaries = {
      'QR код': 'QR code',
      'Сканируйте QR код приложением': 'Scan QR code with an app',
      'Поиск пользователей': 'Search users',
-     'Ошибка при очистке статистики': 'Error clearing statistics'
+     'Ошибка при очистке статистики': 'Error clearing statistics',
+     'Перетащите, чтобы изменить порядок': 'Drag to reorder',
+     'Перетащите серверы за маркер, чтобы изменить порядок.': 'Drag servers by the handle to change their order.',
+     'Перетащите серверы за маркер, чтобы изменить порядок. Порядок сохранится после нажатия «Сохранить назначения».': 'Drag servers by the handle to change their order. The order is saved when you click “Save assignments”.',
+     'Порядок серверов сохранён': 'Server order saved',
+     'Не удалось сохранить порядок серверов': 'Could not save server order',
+     'Некорректный порядок серверов.': 'Invalid server order.',
+     'Один из серверов не найден.': 'One of the servers was not found.'
    }
 };
 

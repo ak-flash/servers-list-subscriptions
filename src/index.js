@@ -5,7 +5,7 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const crypto = require('crypto');
-const { initDb, getDb, saveDb, closeDb, transaction, getPaginatedServers, getPaginatedUsers, getAllUsersTraffic, resetAllTraffic, getThreeXuiClientsTraffic, getThreeXuiInboundTraffic, getThreeXuiInboundTrafficTotals, getThreeXuiInboundMonthlyTraffic, getThreeXuiInboundClientTraffic, getThreeXuiUsersTraffic, getThreeXuiClientMonthlyTraffic } = require('./db/database');
+const { initDb, getDb, saveDb, closeDb, transaction, getPaginatedServers, reorderServers, getPaginatedUsers, getAllUsersTraffic, resetAllTraffic, getThreeXuiClientsTraffic, getThreeXuiInboundTraffic, getThreeXuiInboundTrafficTotals, getThreeXuiInboundMonthlyTraffic, getThreeXuiInboundClientTraffic, getThreeXuiUsersTraffic, getThreeXuiClientMonthlyTraffic } = require('./db/database');
 const { extractHostPortFromLink, parseLinkAndExtractName } = require('./utils/linkBuilder');
 const { parseSubscriptionNode } = require('./utils/subscriptionParser');
 const { loadConfig } = require('./config/subscriptions');
@@ -258,7 +258,7 @@ app.get('/admin', requireAuth, (req, res) => {
             FROM user_servers us
             JOIN servers s ON s.id = us.server_id
             WHERE us.user_id IN (${userPlaceholders})
-            ORDER BY s.name, us.server_id
+            ORDER BY s.sort_order, s.name, us.server_id
         `, visibleUserIds).forEach(row => {
             if (!manualServersByUser.has(row.user_id)) manualServersByUser.set(row.user_id, []);
             manualServersByUser.get(row.user_id).push(row.name);
@@ -380,6 +380,31 @@ app.post('/admin/servers', requireAuth, requireCsrf, (req, res) => {
         res.render('server-form', { server: req.body, error: req.t('Ошибка: ') + err.message, appName: APP_NAME });
     }
 });
+
+function manualServerReorderHandler(req, res) {
+    const input = req.body?.order;
+    const order = typeof input === 'string' ? [input] : input;
+    if (!Array.isArray(order) || !order.length || order.length > 10000 ||
+        order.some(id => typeof id !== 'string' || !id) || new Set(order).size !== order.length) {
+        const message = req.t('Некорректный порядок серверов.');
+        return req.path.startsWith('/api/') || req.is('application/json')
+            ? res.status(400).json({ error: message })
+            : res.status(400).send(message);
+    }
+    const existing = new Set(dbAll('SELECT id FROM servers').map(row => row.id));
+    if (order.some(id => !existing.has(id))) {
+        const message = req.t('Один из серверов не найден.');
+        return req.path.startsWith('/api/') || req.is('application/json')
+            ? res.status(404).json({ error: message })
+            : res.status(404).send(message);
+    }
+    const updated = reorderServers(order);
+    if (req.path.startsWith('/api/') || req.is('application/json')) return res.json({ success: true, order: updated });
+    res.redirect('/admin?tab=servers');
+}
+
+app.post('/admin/servers/reorder', requireAuth, requireCsrf, manualServerReorderHandler);
+app.post('/api/servers/reorder', requireAuth, requireCsrf, manualServerReorderHandler);
 
 app.get('/admin/servers/:id/edit', requireAuth, (req, res) => {
     const server = dbGet('SELECT * FROM servers WHERE id = ?', [req.params.id]);

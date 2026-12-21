@@ -10,7 +10,7 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
   if (!user) return { user: null, servers: [], sources: [], resolved_at: now };
   const servers = [];
   const seenSubscriptionIps = new Set();
-  for (const manual of db.getUserServersWithUuid(userId).sort((a, b) => a.id.localeCompare(b.id))) {
+  for (const manual of db.getUserServersWithUuid(userId)) {
     const credentialMode = manual.credential_mode === 'original' ? 'original' : 'user_override';
     const server = { ...manual, credential_mode: credentialMode, origin: 'manual' };
     server.link = effectiveLink(server);

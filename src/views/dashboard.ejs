@@ -54,7 +54,7 @@
             </div>
             <div id="servers-panel" role="tabpanel" aria-labelledby="servers-tab" data-tab-panel="servers" class="pt-4" <%= activeTab === 'servers' ? '' : 'hidden' %>>
             <div class="flex flex-col gap-4 mb-4 pb-4 border-b sm:flex-row sm:items-center sm:justify-between">
-                <div><h2 class="text-lg font-semibold text-gray-800"><%= t('Ручные серверы') %></h2><p class="mt-1 text-sm text-slate-500"><%= t('Проверьте доступность и управляйте подключениями.') %></p></div>
+                <div><h2 class="text-lg font-semibold text-gray-800"><%= t('Ручные серверы') %></h2><p class="mt-1 text-sm text-slate-500"><%= t('Проверьте доступность и управляйте подключениями.') %> <%= t('Перетащите серверы за маркер, чтобы изменить порядок.') %></p></div>
                 <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                     <button id="checkAllBtn" data-icon="check" onclick="checkAllServers()" class="min-h-[44px] flex-1 rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white hover:bg-blue-800 sm:flex-none"><%= t('Проверить все') %></button>
                     <a href="/admin/servers/new" data-icon="add" class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"><%= t('Добавить') %></a>
@@ -88,13 +88,17 @@
                                 <th class="pb-3 text-right"><%= t('Действия') %></th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody data-server-sort-list="desktop">
                             <% servers.forEach(function(server) { %>
-                                <tr class="border-b last:border-0 w-full" data-server-item data-server-item-id="<%= server.id %>" data-server-active="<%= server.is_active ? 'true' : 'false' %>">
+                                <tr class="sortable-item border-b last:border-0 w-full" data-server-item data-server-item-id="<%= server.id %>" data-server-active="<%= server.is_active ? 'true' : 'false' %>">
                                     <td class="py-3 px-2 font-semibold">
-                                        <span
-                                            class="inline-block w-2 h-2 rounded-full mr-2 <%= server.is_active ? 'bg-green-500' : 'bg-red-500' %>"></span>
-                                        <%= server.name %>
+                                        <div class="flex items-center gap-2">
+                                            <button type="button" draggable="true" data-sort-handle class="sortable-handle" aria-label="<%= t('Перетащите, чтобы изменить порядок') %>" title="<%= t('Перетащите, чтобы изменить порядок') %>">
+                                                <svg viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+                                            </button>
+                                            <span class="inline-block h-2 w-2 shrink-0 rounded-full <%= server.is_active ? 'bg-green-500' : 'bg-red-500' %>"></span>
+                                            <span class="min-w-0"><%= server.name %></span>
+                                        </div>
                                     </td>
                                     <td class="py-3">
                                         <%= server.host %>
@@ -142,13 +146,16 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                                 <% }); %>
                         </tbody>
                     </table>
-                    <div class="md:hidden space-y-3">
+                    <div class="md:hidden space-y-3" data-server-sort-list="mobile">
                         <% servers.forEach(function(server) { %>
-                            <div class="border border-gray-200 rounded-lg p-4" data-server-item data-server-item-id="<%= server.id %>" data-server-active="<%= server.is_active ? 'true' : 'false' %>">
+                            <div class="sortable-item border border-gray-200 rounded-lg p-4" data-server-item data-server-item-id="<%= server.id %>" data-server-active="<%= server.is_active ? 'true' : 'false' %>">
                                 <div class="flex justify-between items-start mb-2">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex items-start gap-2">
+                                        <button type="button" draggable="true" data-sort-handle class="sortable-handle" aria-label="<%= t('Перетащите, чтобы изменить порядок') %>" title="<%= t('Перетащите, чтобы изменить порядок') %>">
+                                            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+                                        </button>
                                         <span
-                                            class="inline-block w-2 h-2 rounded-full flex-shrink-0 <%= server.is_active ? 'bg-green-500' : 'bg-red-500' %>"></span>
+                                            class="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full <%= server.is_active ? 'bg-green-500' : 'bg-red-500' %>"></span>
                                         <div>
                                             <div class="font-medium text-gray-800">
                                                 <%= server.name %>
@@ -592,6 +599,148 @@ if (result.status === 'healthy') {
     </script>
     <script nonce="<%= cspNonce %>">
         document.getElementById('refresh-server-load')?.addEventListener('click', () => window.location.reload());
+    </script>
+    <script nonce="<%= cspNonce %>">
+        (function initManualServerSort() {
+            const lists = Array.from(document.querySelectorAll('[data-server-sort-list]'));
+            if (!lists.length) return;
+            const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+            let draggedId = null;
+            let dropTargetId = null;
+            let dropAfter = false;
+            let pendingOrder = null;
+            let savingPromise = null;
+
+            const items = () => Array.from(lists[0].querySelectorAll('[data-server-item]'));
+            const currentOrder = () => items().map(item => item.dataset.serverItemId);
+            const matchingItems = id => Array.from(document.querySelectorAll('[data-server-sort-list] [data-server-item]'))
+                .filter(item => item.dataset.serverItemId === id);
+            const clearDropMarkers = () => {
+                document.querySelectorAll('.sortable-drop-before, .sortable-drop-after').forEach(item => {
+                    item.classList.remove('sortable-drop-before', 'sortable-drop-after');
+                });
+            };
+            const resetDrag = () => {
+                draggedId = null;
+                dropTargetId = null;
+                dropAfter = false;
+                document.querySelectorAll('.is-dragging').forEach(item => item.classList.remove('is-dragging'));
+                clearDropMarkers();
+            };
+            const applyOrder = nextOrder => {
+                const rank = new Map(nextOrder.map((id, index) => [id, index]));
+                lists.forEach(list => {
+                    const children = Array.from(list.children).filter(child => child.matches?.('[data-server-item]'));
+                    children.sort((a, b) => (rank.get(a.dataset.serverItemId) ?? Number.MAX_SAFE_INTEGER) -
+                        (rank.get(b.dataset.serverItemId) ?? Number.MAX_SAFE_INTEGER));
+                    const fragment = document.createDocumentFragment();
+                    children.forEach(child => fragment.appendChild(child));
+                    list.appendChild(fragment);
+                });
+            };
+            const persistOrder = nextOrder => {
+                pendingOrder = nextOrder;
+                if (savingPromise) return;
+                savingPromise = (async () => {
+                    while (pendingOrder) {
+                        const orderToSave = pendingOrder;
+                        pendingOrder = null;
+                        try {
+                            const response = await fetch('/api/servers/reorder', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', 'x-csrf-token': token },
+                                body: JSON.stringify({ order: orderToSave })
+                            });
+                            if (!response.ok) throw new Error('save_failed');
+                            uiToast('<%= t('Порядок серверов сохранён') %>', 'success');
+                        } catch (error) {
+                            uiToast('<%= t('Не удалось сохранить порядок серверов') %>', 'error');
+                            window.setTimeout(() => window.location.reload(), 800);
+                            break;
+                        }
+                    }
+                    savingPromise = null;
+                })();
+            };
+            const moveItem = (id, targetId, after) => {
+                const nextOrder = currentOrder();
+                const from = nextOrder.indexOf(id);
+                if (from === -1 || id === targetId) return false;
+                nextOrder.splice(from, 1);
+                let targetIndex = nextOrder.indexOf(targetId);
+                if (targetIndex === -1) return false;
+                if (after) targetIndex += 1;
+                nextOrder.splice(targetIndex, 0, id);
+                applyOrder(nextOrder);
+                persistOrder(nextOrder);
+                return true;
+            };
+
+            lists.forEach(list => {
+                list.addEventListener('dragstart', event => {
+                    const handle = event.target.closest?.('[data-sort-handle]');
+                    if (!handle) { event.preventDefault(); return; }
+                    const item = handle.closest('[data-server-item]');
+                    if (!item) return;
+                    draggedId = item.dataset.serverItemId;
+                    if (event.dataTransfer) {
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', draggedId);
+                    }
+                    matchingItems(draggedId).forEach(match => match.classList.add('is-dragging'));
+                });
+                list.addEventListener('dragover', event => {
+                    if (!draggedId) return;
+                    const target = event.target.closest?.('[data-server-item]');
+                    if (!target) return;
+                    event.preventDefault();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+                    const targetId = target.dataset.serverItemId;
+                    if (!targetId || targetId === draggedId) {
+                        dropTargetId = null;
+                        clearDropMarkers();
+                        return;
+                    }
+                    const rect = target.getBoundingClientRect();
+                    dropAfter = event.clientY > rect.top + rect.height / 2;
+                    dropTargetId = targetId;
+                    clearDropMarkers();
+                    const marker = dropAfter ? 'sortable-drop-after' : 'sortable-drop-before';
+                    matchingItems(targetId).forEach(match => match.classList.add(marker));
+                });
+                list.addEventListener('drop', event => {
+                    if (!draggedId) return;
+                    event.preventDefault();
+                    const target = event.target.closest?.('[data-server-item]');
+                    const targetId = target?.dataset.serverItemId || dropTargetId;
+                    if (!targetId || targetId === draggedId) { resetDrag(); return; }
+                    const rect = target?.getBoundingClientRect();
+                    const after = rect ? event.clientY > rect.top + rect.height / 2 : dropAfter;
+                    const id = draggedId;
+                    resetDrag();
+                    moveItem(id, targetId, after);
+                });
+                list.addEventListener('keydown', event => {
+                    const handle = event.target.closest?.('[data-sort-handle]');
+                    if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                    const item = handle.closest('[data-server-item]');
+                    if (!item) return;
+                    const id = item.dataset.serverItemId;
+                    const nextOrder = currentOrder();
+                    const index = nextOrder.indexOf(id);
+                    const targetIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+                    if (index === -1 || targetIndex < 0 || targetIndex >= nextOrder.length) return;
+                    event.preventDefault();
+                    const targetId = nextOrder[targetIndex];
+                    [nextOrder[index], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[index]];
+                    applyOrder(nextOrder);
+                    persistOrder(nextOrder);
+                    const moved = matchingItems(id).find(match => match.getClientRects().length > 0);
+                    moved?.querySelector('[data-sort-handle]')?.focus();
+                });
+            });
+            document.addEventListener('dragend', resetDrag);
+        })();
     </script>
 
 </body>

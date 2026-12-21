@@ -21,37 +21,48 @@
     <% if (saved) { %><p role="status" class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800"><%= t('Назначения сохранены.') %></p><% } %>
     <form method="post" action="/admin/users/<%= user.id %>/servers" class="space-y-6">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div data-server-order-inputs>
+        <% servers.forEach(server => { %><input type="hidden" name="server_order" value="<%= server.id %>"><% }); %>
+      </div>
       <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:p-6">
 <h2 class="text-lg font-semibold"><%= t('Ручные назначения') %></h2>
          <p class="text-sm text-gray-600 mt-2 mb-4"><%= t('Отдельные серверы. В режиме «UUID из ссылки» credential не заменяется, в остальных используется пользовательский UUID. Они не входят в лимиты внешних источников.') %></p>
+         <p class="text-sm text-slate-600 mb-4"><%= t('Перетащите серверы за маркер, чтобы изменить порядок. Порядок сохранится после нажатия «Сохранить назначения».') %></p>
         <% if (!servers.length) { %>
           <p class="text-gray-600"><%= t('Ручных серверов нет. Можно назначить только источники ниже.') %></p>
         <% } else { %>
           <label class="flex items-center gap-3 mb-3 min-h-[44px]"><input type="checkbox" id="select-all" class="w-5 h-5"><%= t('Выбрать все ручные серверы') %></label>
-          <div class="space-y-4">
+          <div class="space-y-4" data-manual-sort-list>
             <% servers.forEach(server => { %>
-              <div class="border border-gray-200 rounded p-4">
-                <label class="flex gap-3 items-center min-h-[44px] cursor-pointer">
-                  <input type="checkbox" name="servers" value="<%= server.id %>" <%= assignedIds.includes(server.id) ? 'checked' : '' %> class="w-5 h-5 shrink-0">
-                  <span class="min-w-0"><span class="block font-medium break-all"><%= server.name %></span><span class="block text-sm text-gray-600 break-all"><%= server.protocol.toUpperCase() %> · <%= server.host %>:<%= server.port %></span></span>
-                </label>
-                <% if (server.credential_mode === 'original') { %>
-                  <p class="mt-3 text-sm text-slate-600"><%= t('UUID берётся из ссылки сервера и не изменяется.') %></p>
-                <% } else { %>
-                <div class="mt-3">
-                  <label for="uuid-<%= server.id %>" class="block text-sm font-medium mb-2"><%= t('UUID для сервера «{name}»', { name: server.name }) %></label>
-                  <div class="relative flex min-w-0 items-center gap-2" data-uuid-tools>
-                    <input id="uuid-<%= server.id %>" name="uuids[<%= server.id %>]" type="text" value="<%= uuidMap[server.id] || '' %>" maxlength="256" class="min-w-0 flex-1 border border-gray-300 rounded px-3 py-2 font-mono" autocomplete="off" spellcheck="false" data-uuid-input>
-                    <button type="button" class="hidden inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100" data-uuid-copy aria-label="<%= t('Скопировать UUID') %>" title="<%= t('Скопировать UUID') %>">
-                      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    </button>
-                    <button type="button" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100" data-uuid-paste aria-label="<%= t('Вставить UUID') %>" title="<%= t('Вставить UUID') %>">
-                      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h6"/><path d="M9 3h6a2 2 0 0 1 2 2v1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1V5a2 2 0 0 1 2-2Z"/><path d="m8 13 2 2 4-4"/></svg>
-                    </button>
-                    <span class="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white opacity-0 transition-opacity" data-uuid-tooltip role="status" aria-live="polite"></span>
+              <div class="sortable-item border border-gray-200 rounded p-4" data-manual-sort-item data-server-id="<%= server.id %>">
+                <div class="flex items-start gap-2">
+                  <button type="button" draggable="true" data-manual-sort-handle class="sortable-handle mt-1" aria-label="<%= t('Перетащите, чтобы изменить порядок') %>" title="<%= t('Перетащите, чтобы изменить порядок') %>">
+                    <svg viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+                  </button>
+                  <div class="min-w-0 flex-1">
+                    <label class="flex gap-3 items-center min-h-[44px] cursor-pointer">
+                      <input type="checkbox" name="servers" value="<%= server.id %>" <%= assignedIds.includes(server.id) ? 'checked' : '' %> class="w-5 h-5 shrink-0">
+                      <span class="min-w-0"><span class="block font-medium break-all"><%= server.name %></span><span class="block text-sm text-gray-600 break-all"><%= server.protocol.toUpperCase() %> · <%= server.host %>:<%= server.port %></span></span>
+                    </label>
+                    <% if (server.credential_mode === 'original') { %>
+                      <p class="mt-3 text-sm text-slate-600"><%= t('UUID берётся из ссылки сервера и не изменяется.') %></p>
+                    <% } else { %>
+                    <div class="mt-3">
+                      <label for="uuid-<%= server.id %>" class="block text-sm font-medium mb-2"><%= t('UUID для сервера «{name}»', { name: server.name }) %></label>
+                      <div class="relative flex min-w-0 items-center gap-2" data-uuid-tools>
+                        <input id="uuid-<%= server.id %>" name="uuids[<%= server.id %>]" type="text" value="<%= uuidMap[server.id] || '' %>" maxlength="256" class="min-w-0 flex-1 border border-gray-300 rounded px-3 py-2 font-mono" autocomplete="off" spellcheck="false" data-uuid-input>
+                        <button type="button" class="hidden inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100" data-uuid-copy aria-label="<%= t('Скопировать UUID') %>" title="<%= t('Скопировать UUID') %>">
+                          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                        </button>
+                        <button type="button" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100" data-uuid-paste aria-label="<%= t('Вставить UUID') %>" title="<%= t('Вставить UUID') %>">
+                          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h6"/><path d="M9 3h6a2 2 0 0 1 2 2v1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1V5a2 2 0 0 1 2-2Z"/><path d="m8 13 2 2 4-4"/></svg>
+                        </button>
+                        <span class="pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs text-white opacity-0 transition-opacity" data-uuid-tooltip role="status" aria-live="polite"></span>
+                      </div>
+                    </div>
+                    <% } %>
                   </div>
                 </div>
-                <% } %>
               </div>
             <% }); %>
           </div>
@@ -148,6 +159,122 @@
     </section>
   </main>
   <script nonce="<%= cspNonce %>">
+    (function initManualAssignmentSort() {
+      const list = document.querySelector('[data-manual-sort-list]');
+      if (!list) return;
+      const inputs = document.querySelector('[data-server-order-inputs]');
+      let draggedId = null;
+      let dropTargetId = null;
+      let dropAfter = false;
+
+      const items = () => Array.from(list.querySelectorAll('[data-manual-sort-item]'));
+      const currentOrder = () => items().map(item => item.dataset.serverId);
+      const matchingItems = id => items().filter(item => item.dataset.serverId === id);
+      const clearDropMarkers = () => {
+        list.querySelectorAll('.sortable-drop-before, .sortable-drop-after').forEach(item => {
+          item.classList.remove('sortable-drop-before', 'sortable-drop-after');
+        });
+      };
+      const resetDrag = () => {
+        draggedId = null;
+        dropTargetId = null;
+        dropAfter = false;
+        list.querySelectorAll('.is-dragging').forEach(item => item.classList.remove('is-dragging'));
+        clearDropMarkers();
+      };
+      const syncInputs = () => {
+        if (!inputs) return;
+        inputs.replaceChildren(...currentOrder().map(id => {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'server_order';
+          input.value = id;
+          return input;
+        }));
+      };
+      const applyOrder = nextOrder => {
+        const rank = new Map(nextOrder.map((id, index) => [id, index]));
+        const children = items().sort((a, b) => (rank.get(a.dataset.serverId) ?? Number.MAX_SAFE_INTEGER) -
+          (rank.get(b.dataset.serverId) ?? Number.MAX_SAFE_INTEGER));
+        const fragment = document.createDocumentFragment();
+        children.forEach(child => fragment.appendChild(child));
+        list.appendChild(fragment);
+        syncInputs();
+      };
+      const moveItem = (id, targetId, after) => {
+        const nextOrder = currentOrder();
+        const from = nextOrder.indexOf(id);
+        if (from === -1 || id === targetId) return false;
+        nextOrder.splice(from, 1);
+        let targetIndex = nextOrder.indexOf(targetId);
+        if (targetIndex === -1) return false;
+        if (after) targetIndex += 1;
+        nextOrder.splice(targetIndex, 0, id);
+        applyOrder(nextOrder);
+        return true;
+      };
+
+      list.addEventListener('dragstart', event => {
+        const handle = event.target.closest?.('[data-manual-sort-handle]');
+        if (!handle) { event.preventDefault(); return; }
+        const item = handle.closest('[data-manual-sort-item]');
+        if (!item) return;
+        draggedId = item.dataset.serverId;
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', draggedId);
+        }
+        matchingItems(draggedId).forEach(match => match.classList.add('is-dragging'));
+      });
+      list.addEventListener('dragover', event => {
+        if (!draggedId) return;
+        const target = event.target.closest?.('[data-manual-sort-item]');
+        if (!target) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        const targetId = target.dataset.serverId;
+        if (!targetId || targetId === draggedId) {
+          dropTargetId = null;
+          clearDropMarkers();
+          return;
+        }
+        const rect = target.getBoundingClientRect();
+        dropAfter = event.clientY > rect.top + rect.height / 2;
+        dropTargetId = targetId;
+        clearDropMarkers();
+        const marker = dropAfter ? 'sortable-drop-after' : 'sortable-drop-before';
+        matchingItems(targetId).forEach(match => match.classList.add(marker));
+      });
+      list.addEventListener('drop', event => {
+        if (!draggedId) return;
+        event.preventDefault();
+        const target = event.target.closest?.('[data-manual-sort-item]');
+        const targetId = target?.dataset.serverId || dropTargetId;
+        if (!targetId || targetId === draggedId) { resetDrag(); return; }
+        const rect = target?.getBoundingClientRect();
+        const after = rect ? event.clientY > rect.top + rect.height / 2 : dropAfter;
+        const id = draggedId;
+        resetDrag();
+        moveItem(id, targetId, after);
+      });
+      list.addEventListener('keydown', event => {
+        const handle = event.target.closest?.('[data-manual-sort-handle]');
+        if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        const item = handle.closest('[data-manual-sort-item]');
+        if (!item) return;
+        const id = item.dataset.serverId;
+        const nextOrder = currentOrder();
+        const index = nextOrder.indexOf(id);
+        const targetIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+        if (index === -1 || targetIndex < 0 || targetIndex >= nextOrder.length) return;
+        event.preventDefault();
+        const targetId = nextOrder[targetIndex];
+        [nextOrder[index], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[index]];
+        applyOrder(nextOrder);
+        matchingItems(id)[0]?.querySelector('[data-manual-sort-handle]')?.focus();
+      });
+      document.addEventListener('dragend', resetDrag);
+    })();
     document.getElementById('select-all')?.addEventListener('change', event => {
       document.querySelectorAll('input[name="servers"]').forEach(input => { input.checked = event.target.checked; });
     });

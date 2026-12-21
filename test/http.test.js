@@ -145,6 +145,10 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.equal(serverAssign.headers.get('location'), '/admin?tab=servers&assigned=1');
   const serversPage = await (await request('/admin?tab=servers', { headers: { cookie } })).text();
   assert.ok(serversPage.includes(`action="/admin/servers/${manualServer.id}/assign-all"`));
+  assert.ok(serversPage.includes('data-server-sort-list="desktop"'));
+  assert.ok(serversPage.includes('data-server-sort-list="mobile"'));
+  assert.ok(serversPage.includes('data-sort-handle'));
+  assert.ok(serversPage.includes('/api/servers/reorder'));
   const assignedPage = await (await request(serverAssign.headers.get('location'), { headers: { cookie } })).text();
   assert.match(assignedPage, /Сервер привязан ко всем пользователям/);
   const manualAssignments = () => db.all('SELECT user_id, uuid FROM user_servers WHERE server_id = ? ORDER BY user_id', [manualServer.id]);
@@ -176,6 +180,9 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.match(originalEdit, /<option value="original" selected>/);
   const userServersPage = await (await request('/admin/users/u/servers', { headers: { cookie } })).text();
   assert.ok(userServersPage.includes('UUID берётся из ссылки сервера и не изменяется.'));
+  assert.ok(userServersPage.includes('data-manual-sort-list'));
+  assert.ok(userServersPage.includes('data-manual-sort-handle'));
+  assert.ok(userServersPage.includes('name="server_order"'));
   const hy2Raw = 'hy2://5опароап6@backup2.ak-vps.ru:443/?sni=backup2.ak-vps.ru&alpn=h3#Hysteria2';
   const createdHy2 = await post('/admin/servers', { _csrf: csrf, link: hy2Raw, name: 'HY2 server', credential_mode: 'original' }, cookie);
   assert.equal(createdHy2.status, 302);
@@ -208,6 +215,44 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.ok(happOriginal);
   assert.equal(happOriginal.outbounds[0].settings.vnext[0].users[0].id, UUID);
   assert.deepEqual(await (await request('/join/u/happ')).json(), happ);
+
+  const reorderRequest = (order, headers = {}) => request('/api/servers/reorder', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify({ order })
+  });
+  assert.equal((await reorderRequest([hy2Server.id])).status, 401);
+  assert.equal((await reorderRequest([hy2Server.id], { cookie })).status, 403);
+  const reorderHeaders = { cookie, 'x-csrf-token': csrf };
+  assert.equal((await reorderRequest([hy2Server.id, hy2Server.id], reorderHeaders)).status, 400);
+  assert.equal((await reorderRequest(['missing-server'], reorderHeaders)).status, 404);
+  const reorderForm = new URLSearchParams();
+  reorderForm.append('_csrf', csrf);
+  reorderForm.append('order[]', hy2Server.id);
+  reorderForm.append('order[]', manualServer.id);
+  reorderForm.append('order[]', originalServer.id);
+  const reorderFormResponse = await request('/admin/servers/reorder', { method: 'POST', headers: { cookie }, body: reorderForm });
+  assert.equal(reorderFormResponse.status, 302);
+  assert.equal(reorderFormResponse.headers.get('location'), '/admin?tab=servers');
+  assert.deepEqual(db.all('SELECT id FROM servers ORDER BY sort_order ASC, created_at DESC, id DESC').map(row => row.id),
+    [hy2Server.id, manualServer.id, originalServer.id]);
+  const reorderResponse = await reorderRequest([originalServer.id, hy2Server.id, manualServer.id], reorderHeaders);
+  assert.equal(reorderResponse.status, 200);
+  assert.deepEqual((await reorderResponse.json()).order, [originalServer.id, hy2Server.id, manualServer.id]);
+  assert.deepEqual(db.getPaginatedServers({ perPage: 10 }).rows.map(server => server.id),
+    [originalServer.id, hy2Server.id, manualServer.id]);
+  const orderedAssignments = new URLSearchParams();
+  orderedAssignments.append('_csrf', csrf);
+  for (const id of [manualServer.id, hy2Server.id, originalServer.id]) orderedAssignments.append('servers', id);
+  for (const id of [originalServer.id, hy2Server.id, manualServer.id]) orderedAssignments.append('server_order', id);
+  orderedAssignments.append('sources', source.id);
+  orderedAssignments.append(`source_limits[${source.id}]`, '2');
+  orderedAssignments.append(`special_node_limits[${source.id}]`, '3');
+  const orderedAssignmentsResponse = await request('/admin/users/u/servers', { method: 'POST', headers: { cookie }, body: orderedAssignments });
+  assert.equal(orderedAssignmentsResponse.status, 302);
+  const orderedJson = await (await request('/join/u/json')).json();
+  assert.deepEqual(orderedJson.servers.slice(0, 3).map(server => server.host),
+    ['original.example.com', 'backup2.ak-vps.ru', 'manual.example.com']);
   db.run("UPDATE users SET is_active = 0 WHERE id = 'u'");
   for (const suffix of ['', '/json', '/happ', '/happ.json', '/qr', '/qr-img']) assert.equal((await request(`/join/u${suffix}`)).status, 404);
 });
