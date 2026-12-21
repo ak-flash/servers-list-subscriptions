@@ -2,7 +2,7 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { resolveUserSubscription } = require('../services/subscriptionResolver');
 const { buildFullSubscription, publicServer } = require('../utils/linkBuilder');
-const { buildHappSubscription } = require('../utils/happConfig');
+const { buildHappSubscription, happSkippedServers } = require('../utils/happConfig');
 const { loadHappRoutingSetting } = require('../services/happRoutingSettings');
 const { getUserTraffic } = require('../db/database');
 const { formatTraffic, formatTrafficRatio } = require('../utils/traffic');
@@ -111,6 +111,9 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
     res.set('subscription-userinfo', content.userinfo);
     // Happ shows this as a caption under the subscription name.
     if (content.announce) res.set('announce', `base64:${Buffer.from(content.announce).toString('base64')}`);
+    // ?debug=1 answers "why is this server missing from the Happ profile?".
+    // Happ itself never sends the flag, so clients still get the plain array.
+    if (req.query.debug === '1') return res.json({ profiles: configs, skipped: happSkippedServers(result.servers) });
     res.json(configs);
   }
   router.get('/join/:id/happ.json', sendHappJson);

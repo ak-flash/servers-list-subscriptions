@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildHappAutoConfig, buildHappConfig, buildHappConfigs, buildHappSubscription } = require('../src/utils/happConfig');
+const { buildHappAutoConfig, buildHappConfig, buildHappConfigs, buildHappSubscription, happSkippedServers } = require('../src/utils/happConfig');
 const { UUID, link } = require('./fixtures');
 
 test('Happ config wraps a VLESS server with routing, DNS, inbounds and standard outbounds', () => {
@@ -279,4 +279,24 @@ test('custom manual routing settings apply to routed manual profiles and adapt t
     { domain: ['domain:provider.example'], outboundTag: 'proxy' },
     { domain: ['geosite:category-ru'], outboundTag: 'direct' }
   ]);
+});
+
+test('Happ keeps a profile when its display name has control characters or is too long', () => {
+  const base = { id: 'node', link: link('vpn.example.com'), origin: 'manual', credential_mode: 'user_override',
+    user_server_uuid: UUID, traffic_limit: 0 };
+  for (const name of ['a\nb', 'a\u0000b', 'x'.repeat(300)]) {
+    const config = buildHappConfig({ ...base, name });
+    assert.ok(config, `profile must survive name ${JSON.stringify(name.slice(0, 8))}`);
+    assert.doesNotMatch(config.remarks, /[\u0000-\u001f\u007f]/u);
+    assert.ok(config.remarks.length <= 161);
+    assert.equal(config.outbounds[0].settings.vnext[0].users[0].id, UUID);
+  }
+});
+
+test('Happ reports why a server is missing from the JSON subscription', () => {
+  const good = { id: 'ok', name: 'OK', link: link('vpn.example.com'), origin: 'manual', credential_mode: 'original', traffic_limit: 0 };
+  const unsupported = { id: 'ss', name: 'SS', link: 'ss://opaque.example/secret', origin: 'manual', credential_mode: 'original', traffic_limit: 0 };
+  assert.deepEqual(happSkippedServers([good]), []);
+  assert.deepEqual(happSkippedServers([good, unsupported]).map(item => ({ id: item.id, reason: item.reason })), [{ id: 'ss', reason: 'unsupported' }]);
+  assert.deepEqual(buildHappConfigs([good, unsupported]).map(config => config.remarks), ['OK']);
 });

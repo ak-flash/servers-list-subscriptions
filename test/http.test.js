@@ -234,6 +234,9 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.ok(happOriginal);
   assert.equal(happOriginal.outbounds[0].settings.vnext[0].users[0].id, UUID);
   assert.deepEqual(await (await request('/join/u/happ')).json(), happ);
+  const happDebug = await (await request('/join/u/happ.json?debug=1')).json();
+  assert.deepEqual(happDebug.profiles, happ);
+  assert.deepEqual(happDebug.skipped, []);
 
   const reorderRequest = (order, headers = {}) => request('/api/servers/reorder', {
     method: 'POST',

@@ -196,6 +196,8 @@ A profile is added only when its group has at least two nodes. Node availability
 
 The response also carries the `announce` header — Happ renders it as a caption under the subscription name, for example `🟢 Остаток трафика LTE: 78.9/80 GB`. When the source has no traffic data but an expiry date is known, the caption becomes `📆 Осталось: N дн.`.
 
+Happ JSON contains ready Xray configs, so a server whose link cannot be converted into an outbound is left out (the plain subscription still lists its original link as is). To see why a server was skipped, open `happ.json?debug=1`: the response contains `profiles` (exactly what Happ receives) and `skipped` — a list of servers with `reason` (`unsupported`, `invalid_link`, `outbound_failed`, `no_link`) and a `detail` explanation. Over-long names and control characters in a server name are trimmed instead of dropping the profile.
+
 ## Caddy Integration
 
 Add the following to your `Caddyfile` (replace ${PORT} with your PORT from `.env`):

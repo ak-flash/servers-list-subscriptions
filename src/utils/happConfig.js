@@ -1,6 +1,6 @@
 const { parseSubscriptionNode } = require('./subscriptionParser');
 const { buildXrayConfig } = require('./xrayConfigBuilder');
-const { effectiveLink, extractNameFromLink } = require('./linkBuilder');
+const { effectiveLink, extractNameFromLink, updateLinkRemark } = require('./linkBuilder');
 const { isSpecialNodeName } = require('./specialNodes');
 const { happProfileRouting, manualProfileRouting, normalizeHappRoutingProfile, routingProfileKey } = require('./happRouting');
 
@@ -123,13 +123,41 @@ function preserveOriginalCredential(outbound, config, link) {
   } catch { /* Fall back to the normalized parser credential. */ }
 }
 
-function buildHappOutbound(server) {
-  const link = effectiveLink(server);
-  if (!link) return null;
-  const parsed = parseSubscriptionNode(link);
-  if (!parsed.config || parsed.capability !== 'supported') return null;
+// A display name becomes the link fragment. Control characters or an over-long
+// name make the parser reject an otherwise valid connection, which used to drop
+// the profile from Happ JSON while the plain link list still showed the server.
+function safeRemark(name) {
+  const text = typeof name === 'string' ? name : '';
+  const chars = [...text];
+  if (!/[\u0000-\u001f\u007f]/.test(text) && chars.length <= 160) return text;
+  return [...text.replace(/[\u0000-\u001f\u007f]/g, ' ')].slice(0, 160).join('').trim();
+}
 
-  const built = buildXrayConfig(parsed.config, parsed.config.host, parsed.config.port, { user: 'happ', password: 'happ' });
+function profileLink(server) {
+  const link = effectiveLink(server);
+  if (!link) return '';
+  const name = extractNameFromLink(link);
+  if (!name) return link;
+  const safe = safeRemark(name);
+  return safe === name ? link : updateLinkRemark(link, safe);
+}
+
+// Happ JSON needs one valid Xray outbound per server, so links that cannot be
+// converted are omitted. Report the reason so an admin can see why a server is
+// missing instead of guessing.
+function happOutboundStatus(server) {
+  const link = profileLink(server);
+  if (!link) return { proxy: null, code: 'no_link', detail: null };
+  const parsed = parseSubscriptionNode(link);
+  if (!parsed.config || parsed.capability !== 'supported') {
+    return { proxy: null, code: parsed.capability === 'unsupported' ? 'unsupported' : 'invalid_link', detail: parsed.error || null };
+  }
+  let built;
+  try {
+    built = buildXrayConfig(parsed.config, parsed.config.host, parsed.config.port, { user: 'happ', password: 'happ' });
+  } catch (error) {
+    return { proxy: null, code: 'outbound_failed', detail: (error && (error.message || error.code)) || null };
+  }
   const outbound = { ...built.outbounds[0], tag: 'proxy' };
   preserveOriginalCredential(outbound, parsed.config, link);
   if (parsed.config.protocol === 'hysteria2') {
@@ -139,7 +167,24 @@ function buildHappOutbound(server) {
       finalmask: { quicParams: { congestion: 'bbr' } }
     };
   }
-  return { outbound, name: extractNameFromLink(link) || server.name };
+  return { proxy: { outbound, name: extractNameFromLink(link) || safeRemark(server.name) }, code: null, detail: null };
+}
+
+function buildHappOutbound(server) {
+  return happOutboundStatus(server).proxy;
+}
+
+function happSkippedServers(servers) {
+  return (Array.isArray(servers) ? servers : []).flatMap(server => {
+    const status = happOutboundStatus(server);
+    if (status.proxy) return [];
+    return [{
+      id: server.id || null,
+      name: safeRemark(server.name) || extractNameFromLink(effectiveLink(server)),
+      reason: status.code,
+      detail: status.detail
+    }];
+  });
 }
 
 function routingEnabled(server) {
@@ -288,4 +333,4 @@ function buildHappSubscription(servers, options = {}) {
   ].filter(Boolean);
 }
 
-module.exports = { buildHappConfig, buildHappConfigs, buildHappAutoConfig, buildHappSubscription, happDns, happRouting, happInbounds, routingEnabled, routingPolicy, AUTO_SELECT_REMARK, AUTO_SELECT_LTE_REMARK };
+module.exports = { buildHappConfig, buildHappConfigs, buildHappAutoConfig, buildHappSubscription, happSkippedServers, happDns, happRouting, happInbounds, routingEnabled, routingPolicy, AUTO_SELECT_REMARK, AUTO_SELECT_LTE_REMARK };
