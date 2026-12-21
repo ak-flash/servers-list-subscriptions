@@ -533,3 +533,25 @@ test('buildXrayConfig dials the node through the configured HTTP proxy', () => {
   assert.equal(plain.outbounds.length, 1);
   assert.equal(plain.outbounds[0].streamSettings.sockopt, undefined);
 });
+
+test('VLESS tolerates spiderX outside Reality and the ML-KEM hint', () => {
+  // Provider links in the wild: spx on a plain TLS/TCP node and the
+  // support-x25519mlkem768 capability hint on a Reality node.
+  const tls = parseSubscription('vless://f4bc5eb2-857b-4790-8813-b4aade9b2a99@backup2.ak-vps.ru:443?security=tls&type=tcp&headerType=&path=&host=&flow=xtls-rprx-vision&sni=backup2.ak-vps.ru&fp=firefox&spx=/#%F0%9F%87%B1%F0%9F%87%BB%20My-RU%20sites%20blocked');
+  assert.equal(tls.report.supported, 1);
+  assert.deepEqual(tls.nodes[0].config.extra, {});
+  assert.equal(tls.nodes[0].config.security, 'tls');
+  assert.equal(tls.nodes[0].config.flow, 'xtls-rprx-vision');
+
+  const reality = parseSubscription('vless://d3cc950e-3f12-495c-993f-03cf8a083bdf@backup.ak-vps.ru:443?type=tcp&encryption=none&security=reality&support-x25519mlkem768=true&pbk=rATXZL9gTCnKVE9El3VcpL2xXq2EKE3EepB-Ak1HsHQ&fp=chrome&sni=animalssecure.top&sid=1231df&spx=%2F2084acd7eea264a#%F0%9F%87%A9%F0%9F%87%AA%20My-SNI-reality');
+  assert.equal(reality.report.supported, 1);
+  assert.deepEqual(reality.nodes[0].config.extra, {});
+  assert.equal(reality.nodes[0].config.reality.publicKey, 'rATXZL9gTCnKVE9El3VcpL2xXq2EKE3EepB-Ak1HsHQ');
+  assert.equal(reality.nodes[0].config.reality.spiderX, '/2084acd7eea264a');
+
+  // Unknown parameters still make the node unsupported instead of silently
+  // changing the connection.
+  const unknown = parseSubscription(`vless://${UUID}@example.com:443?security=tls&type=tcp&unknownParam=1#X`);
+  assert.equal(unknown.nodes[0].capability, 'unsupported');
+  assert.deepEqual(unknown.nodes[0].config.extra, { unknownParam: '1' });
+});

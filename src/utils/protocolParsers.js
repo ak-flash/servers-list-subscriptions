@@ -6,8 +6,12 @@ const { SubscriptionError } = require('./subscriptionErrors');
 
 const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const KNOWN_PARAMS = new Set(['encryption', 'type', 'security', 'sni', 'alpn', 'fp', 'flow', 'host', 'path', 'headers', 'headerType', 'allowInsecure', 'echfq', 'echf', 'insecure', 'extra', 'mode', 'serviceName', 'authority', 'fm', 'x_padding_bytes', 'packetEncoding']);
-const METADATA_PARAMS = new Set(['telegram']);
+const METADATA_PARAMS = new Set(['telegram', 'support-x25519mlkem768']);
 const REALITY_PARAMS = new Set(['pbk', 'sid', 'spx', 'pqv']);
+// spiderX only changes the fallback web path, so providers also add it to plain
+// TLS links; dropping it keeps the node usable. pbk/sid/pqv outside Reality are
+// treated as a mislabelled link and stay unsupported instead of being discarded.
+const TOLERATED_PARAMS = new Set(['spx']);
 const FINGERPRINTS = new Set(['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized']);
 const PACKET_ENCODINGS = new Set(['', 'xudp']);
 
@@ -247,7 +251,7 @@ function parseVless(raw) {
     grpc: network === 'grpc' ? { serviceName: params.serviceName || '', ...(params.authority ? { authority: params.authority } : {}), mode: params.mode || 'gun' } : null,
      extra: Object.fromEntries(Object.entries(params).filter(([key]) =>
        !METADATA_PARAMS.has(key.toLowerCase()) &&
-       ((!KNOWN_PARAMS.has(key) && !(security === 'reality' && REALITY_PARAMS.has(key))) ||
+       ((!KNOWN_PARAMS.has(key) && !TOLERATED_PARAMS.has(key) && !(security === 'reality' && REALITY_PARAMS.has(key))) ||
        (network !== 'ws' && network !== 'xhttp' && network !== 'httpupgrade' && network !== 'tcp' && ['host', 'path'].includes(key)) ||
        (key === 'headers' && network !== 'ws'))))
   };

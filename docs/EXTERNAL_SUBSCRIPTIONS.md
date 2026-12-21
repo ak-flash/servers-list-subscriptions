@@ -32,7 +32,8 @@
 | VLESS gRPC/Reality с TCP FinalMask fragment (`fm`) | Да: `packets=tlshello`, `delays`, `lengths`, `maxSplit` |
 | VLESS TCP / RAW или WebSocket с `security=none` | Да; TLS к VPN endpoint не добавляется |
 | SNI, ALPN, поддерживаемый Xray TLS fingerprint | Передаются в TLS-конфиг; у Reality ALPN определяется fingerprint |
-| Информационный параметр `Telegram` | Игнорируется и не влияет на fingerprint узла |
+| Информационные параметры `Telegram`, `support-x25519mlkem768` | Игнорируются и не влияют на fingerprint узла |
+| `spx` без `security=reality` | Игнорируется: провайдеры добавляют spiderX и к обычным TLS-ссылкам |
 | `flow=xtls-rprx-vision` с TCP/TLS или TCP/Reality | Да; с `security=none` этот flow не поддерживается |
 | IPv4, IPv6, Unicode-имена, percent-encoding | Да |
 | gRPC и другие транспорты, Reality поверх WebSocket | `unsupported`, не попадают в автоматическую выдачу |
