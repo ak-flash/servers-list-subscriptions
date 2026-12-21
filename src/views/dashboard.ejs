@@ -56,7 +56,7 @@
             <div class="flex flex-col gap-4 mb-4 pb-4 border-b sm:flex-row sm:items-center sm:justify-between">
                 <div><h2 class="text-lg font-semibold text-gray-800"><%= t('Ручные серверы') %></h2><p class="mt-1 text-sm text-slate-500"><%= t('Проверьте доступность и управляйте подключениями.') %> <%= t('Перетащите серверы за маркер, чтобы изменить порядок.') %></p></div>
                 <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                    <button id="checkAllBtn" data-icon="check" onclick="checkAllServers()" class="min-h-[44px] flex-1 rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white hover:bg-blue-800 sm:flex-none"><%= t('Проверить все') %></button>
+                    <button id="checkAllBtn" data-icon="check" class="min-h-[44px] flex-1 rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white hover:bg-blue-800 sm:flex-none"><%= t('Проверить все') %></button>
                     <a href="/admin/servers/new" data-icon="add" class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"><%= t('Добавить') %></a>
                 </div>
             </div>
@@ -66,7 +66,7 @@
                 <% if (collections.users.status !== 'all') { %><input type="hidden" name="userStatus" value="<%= collections.users.status %>"><% } %>
                 <% if (collections.users.page > 1) { %><input type="hidden" name="userPage" value="<%= collections.users.page %>"><% } %>
                 <label class="relative flex-1"><span class="sr-only"><%= t('Поиск серверов') %></span><input id="serverSearch" name="serverSearch" type="search" value="<%= collections.servers.search %>" placeholder="<%= t('Поиск по названию, хосту или протоколу') %>" class="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 pl-10 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"><span class="pointer-events-none absolute left-3 top-3 text-slate-400" aria-hidden="true">⌕</span></label>
-                <select id="serverStatus" name="serverStatus" class="min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100" onchange="this.form.requestSubmit()">
+                <select id="serverStatus" name="serverStatus" data-auto-submit class="min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100">
                     <option value="all" <%= collections.servers.status === 'all' ? 'selected' : '' %>><%= t('Все серверы') %></option>
                     <option value="active" <%= collections.servers.status === 'active' ? 'selected' : '' %>><%= t('Только активные') %></option>
                     <option value="inactive" <%= collections.servers.status === 'inactive' ? 'selected' : '' %>><%= t('Только отключённые') %></option>
@@ -120,7 +120,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <button type="submit" data-icon="users" class="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-emerald-200 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"><%= t('Привязать ко всем') %></button>
 </form>
-<button type="button" onclick="checkServer('<%= server.id %>')"
+<button type="button" data-check-server="<%= server.id %>"
                                                  class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" aria-label="<%= t('Проверить VPN: {name}', { name: server.name }) %>" title="<%= t('Проверить VPN') %>">
                                                  <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2-7 4 14 2-7h7"/></svg>
                                              </button>
@@ -151,9 +151,6 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                             <div class="sortable-item border border-gray-200 rounded-lg p-4" data-server-item data-server-item-id="<%= server.id %>" data-server-active="<%= server.is_active ? 'true' : 'false' %>">
                                 <div class="flex justify-between items-start mb-2">
                                     <div class="flex items-start gap-2">
-                                        <button type="button" draggable="true" data-sort-handle class="sortable-handle" aria-label="<%= t('Перетащите, чтобы изменить порядок') %>" title="<%= t('Перетащите, чтобы изменить порядок') %>">
-                                            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
-                                        </button>
                                         <span
                                             class="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full <%= server.is_active ? 'bg-green-500' : 'bg-red-500' %>"></span>
                                         <div>
@@ -173,7 +170,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                                   </div>
                                   <div id="check-error-mobile-<%= server.id %>" class="mb-3 hidden break-words text-xs text-red-700"></div>
                                 <div class="flex gap-2">
-<button type="button" onclick="checkServer('<%= server.id %>')"
+<button type="button" data-check-server="<%= server.id %>"
                                          class="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" aria-label="<%= t('Проверить VPN: {name}', { name: server.name }) %>" title="<%= t('Проверить VPN') %>">
                                          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2-7 4 14 2-7h7"/></svg>
                                      </button>
@@ -233,7 +230,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                 <% if (collections.servers.status !== 'all') { %><input type="hidden" name="serverStatus" value="<%= collections.servers.status %>"><% } %>
                 <% if (collections.servers.page > 1) { %><input type="hidden" name="serverPage" value="<%= collections.servers.page %>"><% } %>
                 <label class="relative flex-1"><span class="sr-only"><%= t('Поиск пользователей') %></span><input id="userSearch" name="userSearch" type="search" value="<%= collections.users.search %>" placeholder="<%= t('Поиск по имени пользователя или ID') %>" class="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 pl-10 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"><span class="pointer-events-none absolute left-3 top-3 text-slate-400" aria-hidden="true">⌕</span></label>
-                <select id="userStatus" name="userStatus" class="min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100" onchange="this.form.requestSubmit()">
+                <select id="userStatus" name="userStatus" data-auto-submit class="min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100">
                     <option value="all" <%= collections.users.status === 'all' ? 'selected' : '' %>><%= t('Все пользователи') %></option>
                     <option value="active" <%= collections.users.status === 'active' ? 'selected' : '' %>><%= t('Только активные') %></option>
                     <option value="inactive" <%= collections.users.status === 'inactive' ? 'selected' : '' %>><%= t('Только отключённые') %></option>
@@ -284,7 +281,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                                         <%= user.last_request_at ? date(user.last_request_at) : '—' %>
                                     </td>
                                     <td class="py-3">
-                                        <button type="button" onclick="showLinksModal(this.dataset.userId, this.dataset.username)"
+                                        <button type="button" data-show-links
                                             data-user-id="<%= user.id %>" data-username="<%= user.username %>"
                                             class="inline-flex min-h-[38px] items-center rounded-lg bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-600 hover:bg-blue-100">
                                             <%= t('Ссылка') %>
@@ -335,7 +332,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                                 </div>
                                 <div class="mb-3 text-sm font-semibold text-slate-800"><%= user.formatted_monthly %></div>
                                         <div class="flex flex-wrap gap-2 mb-3">
-                                            <button type="button" onclick="showLinksModal(this.dataset.userId, this.dataset.username)"
+                                            <button type="button" data-show-links
                                                 data-user-id="<%= user.id %>" data-username="<%= user.username %>"
                                                 class="inline-flex min-h-[38px] items-center rounded-lg bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-600 hover:bg-blue-100">
                                                 <%= t('Ссылка') %>
@@ -391,14 +388,14 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
         <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4" style="max-height: 90vh; overflow-y: auto;">
             <div class="flex justify-between items-center mb-4">
                 <h3 id="links-modal-title" class="text-lg font-semibold"><%= t('Ссылки подписки') %></h3>
-                <button type="button" onclick="closeLinksModal()" class="text-gray-500 hover:text-gray-700 text-2xl" aria-label="<%= t('Закрыть') %>">&times;</button>
+                <button type="button" data-close-links-modal class="text-gray-500 hover:text-gray-700 text-2xl" aria-label="<%= t('Закрыть') %>">&times;</button>
             </div>
             <div class="space-y-4">
                 <section class="rounded-lg border border-slate-200 p-4">
                     <h4 class="font-semibold text-slate-900"><%= t('Обычная подписка') %></h4>
                     <div class="mt-2 flex gap-2">
                         <input id="subscription-link" type="text" readonly class="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">
-                        <button type="button" onclick="copySubscriptionLink('subscription-link', this)" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"><%= t('Копировать') %></button>
+                        <button type="button" data-copy-target="subscription-link" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"><%= t('Копировать') %></button>
                     </div>
                     <div class="mt-3 flex justify-center">
                         <img id="subscription-qr" src="" alt="<%= t('QR-код обычной подписки') %>" width="300" height="300" class="max-w-full rounded">
@@ -408,7 +405,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                     <h4 class="font-semibold text-slate-900"><%= t('С маршрутизацией (Happ)') %></h4>
                     <div class="mt-2 flex gap-2">
                         <input id="happ-link" type="text" readonly class="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">
-                        <button type="button" onclick="copySubscriptionLink('happ-link', this)" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"><%= t('Копировать') %></button>
+                        <button type="button" data-copy-target="happ-link" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"><%= t('Копировать') %></button>
                     </div>
                     <div class="mt-3 flex justify-center">
                         <img id="happ-qr" src="" alt="<%= t('QR-код Happ с маршрутизацией') %>" width="300" height="300" class="max-w-full rounded">
@@ -420,6 +417,29 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
 
     <script nonce="<%= cspNonce %>">
         const csrfToken = '<%= csrfToken %>';
+
+        document.addEventListener('click', function (event) {
+            const linksButton = event.target.closest('[data-show-links]');
+            if (linksButton) {
+                showLinksModal(linksButton.dataset.userId, linksButton.dataset.username);
+                return;
+            }
+            if (event.target.closest('[data-close-links-modal]')) {
+                closeLinksModal();
+                return;
+            }
+            const copyButton = event.target.closest('[data-copy-target]');
+            if (copyButton) {
+                copySubscriptionLink(copyButton.dataset.copyTarget, copyButton);
+                return;
+            }
+            const checkButton = event.target.closest('[data-check-server]');
+            if (checkButton) checkServer(checkButton.dataset.checkServer);
+        });
+        document.getElementById('checkAllBtn')?.addEventListener('click', checkAllServers);
+        document.querySelectorAll('select[data-auto-submit]').forEach(function (select) {
+            select.addEventListener('change', function () { select.form?.requestSubmit(); });
+        });
 
         async function showLinksModal(userId, username) {
             try {

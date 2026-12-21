@@ -38,6 +38,8 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.ok(usersDashboard.includes('Найти'));
   assert.ok(usersDashboard.includes('id="links-modal"'));
   assert.ok(usersDashboard.includes('showLinksModal'));
+  assert.ok(usersDashboard.includes('data-show-links'));
+  assert.ok(!/\son[a-z]+="/.test(usersDashboard));
   assert.ok(usersDashboard.includes('Обычная подписка'));
   assert.ok(usersDashboard.includes('С маршрутизацией (Happ)'));
   assert.ok(!usersDashboard.includes('showQrModal'));

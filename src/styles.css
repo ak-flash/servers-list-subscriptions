@@ -644,3 +644,9 @@ button[aria-busy="true"] {
 .sortable-drop-after {
   box-shadow: inset 0 -3px 0 rgb(37 99 235);
 }
+
+@media (max-width: 767px) {
+  .sortable-handle {
+    display: none;
+  }
+}
