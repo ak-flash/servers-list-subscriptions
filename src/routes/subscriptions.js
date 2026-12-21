@@ -2,7 +2,7 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { resolveUserSubscription } = require('../services/subscriptionResolver');
 const { buildFullSubscription, publicServer } = require('../utils/linkBuilder');
-const { buildHappConfigs } = require('../utils/happConfig');
+const { buildHappSubscription } = require('../utils/happConfig');
 const { getUserTraffic } = require('../db/database');
 const { RateLimiter } = require('../utils/rateLimiter');
 
@@ -26,8 +26,15 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
 
   function profile(result) {
     const traffic = getUserTraffic(result.user.id);
-    // This service does not know a personal upstream quota or expiry for shared external credentials.
-    const userinfo = `upload=${traffic.total_upload || 0}; download=${traffic.total_download || 0}; total=0; expire=0`;
+    // A personal upstream quota is unknown for shared external credentials, so
+    // the total stays 0. The earliest provider expiry is still useful: clients
+    // show it as the subscription end date.
+    const now = Date.now();
+    const expiries = result.sources
+      .filter(source => source.selected.length && Number.isFinite(source.expire_at) && source.expire_at > now)
+      .map(source => source.expire_at);
+    const expire = expiries.length ? Math.floor(Math.min(...expiries) / 1000) : 0;
+    const userinfo = `upload=${traffic.total_upload || 0}; download=${traffic.total_download || 0}; total=0; expire=${expire}`;
     return { userinfo, raw: buildFullSubscription(result.servers, result.user.id, result.user.username, { profileUpdateHours: currentConfig().profileUpdateHours, userinfo }) };
   }
 
@@ -65,7 +72,7 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
   function sendHappJson(req, res) {
     const result = res.locals.subscription;
     recordRequest(result.user.id, req);
-    const configs = buildHappConfigs(result.servers);
+    const configs = buildHappSubscription(result.servers);
     if (!configs.length) return res.status(404).send((req.t || (value => value))('Нет доступных серверов для этого пользователя'));
     res.json(configs);
   }

@@ -1,6 +1,18 @@
 const { parseSubscriptionNode } = require('./subscriptionParser');
 const { buildXrayConfig } = require('./xrayConfigBuilder');
 const { effectiveLink, extractNameFromLink } = require('./linkBuilder');
+const { isSpecialNodeName } = require('./specialNodes');
+
+const AUTO_SELECT_REMARK = 'Автовыбор';
+const AUTO_SELECT_LTE_REMARK = 'Автовыбор LTE';
+// Happ uses burstObservatory + a leastPing balancer to pick the fastest node
+// inside one JSON profile. The selector prefix "proxy" covers proxy-0, proxy-1…
+const AUTO_SELECT_PING = {
+  destination: 'http://www.gstatic.com/generate_204',
+  interval: '5m',
+  timeout: '10s',
+  sampling: 2
+};
 
 function happDns() {
   return {
@@ -25,36 +37,41 @@ function happDns() {
   };
 }
 
-function happRouting() {
+function happRouting(useBalancer = false) {
+  const proxyRoute = useBalancer ? { balancerTag: 'bal' } : { outboundTag: 'proxy' };
+  const rules = [
+    { domain: ['geosite:category-ads'], outboundTag: 'block' },
+    { protocol: ['bittorrent'], outboundTag: 'direct' },
+    { domain: ['domain:habr.com', 'domain:apkmirror.com'], ...proxyRoute },
+    {
+      domain: [
+        'geosite:private',
+        'domain:ifconfig.me',
+        'domain:checkip.amazonaws.com',
+        'domain:ipify.org',
+        'domain:2ip.io',
+        'domain:ru',
+        'domain:su',
+        'domain:xn--p1ai',
+        'geosite:category-ip-geo-detect',
+        'geosite:apple',
+        'geosite:apple-pki',
+        'geosite:f-droid',
+        'geosite:yandex',
+        'geosite:vk',
+        'geosite:category-ru'
+      ],
+      outboundTag: 'direct'
+    },
+    { ip: ['geoip:ru', 'geoip:private'], outboundTag: 'direct' }
+  ];
+  // Without an explicit catch-all Xray would use the first outbound (proxy-0)
+  // for every unrouted connection, bypassing the leastPing balancer.
+  if (useBalancer) rules.push({ network: 'tcp,udp', balancerTag: 'bal' });
   return {
     domainMatcher: 'hybrid',
     domainStrategy: 'IPIfNonMatch',
-    rules: [
-      { domain: ['geosite:category-ads'], outboundTag: 'block' },
-      { protocol: ['bittorrent'], outboundTag: 'direct' },
-      { domain: ['domain:habr.com', 'domain:apkmirror.com'], outboundTag: 'proxy' },
-      {
-        domain: [
-          'geosite:private',
-          'domain:ifconfig.me',
-          'domain:checkip.amazonaws.com',
-          'domain:ipify.org',
-          'domain:2ip.io',
-          'domain:ru',
-          'domain:su',
-          'domain:xn--p1ai',
-          'geosite:category-ip-geo-detect',
-          'geosite:apple',
-          'geosite:apple-pki',
-          'geosite:f-droid',
-          'geosite:yandex',
-          'geosite:vk',
-          'geosite:category-ru'
-        ],
-        outboundTag: 'direct'
-      },
-      { ip: ['geoip:ru', 'geoip:private'], outboundTag: 'direct' }
-    ]
+    rules
   };
 }
 
@@ -101,7 +118,7 @@ function preserveOriginalCredential(outbound, config, link) {
   } catch { /* Fall back to the normalized parser credential. */ }
 }
 
-function buildHappConfig(server) {
+function buildHappOutbound(server) {
   const link = effectiveLink(server);
   if (!link) return null;
   const parsed = parseSubscriptionNode(link);
@@ -117,18 +134,63 @@ function buildHappConfig(server) {
       finalmask: { quicParams: { congestion: 'bbr' } }
     };
   }
+  return { outbound, name: extractNameFromLink(link) || server.name };
+}
 
+function buildHappConfig(server) {
+  const proxy = buildHappOutbound(server);
+  if (!proxy) return null;
   return {
     log: { loglevel: 'warning' },
     dns: happDns(),
     routing: happRouting(),
     inbounds: happInbounds(),
     outbounds: [
-      outbound,
+      proxy.outbound,
       { tag: 'direct', protocol: 'freedom' },
       { tag: 'block', protocol: 'blackhole' }
     ],
-    remarks: extractNameFromLink(link) || server.name
+    remarks: proxy.name
+  };
+}
+
+function autoSelectTrafficLabel(servers) {
+  const labels = [...new Set(servers.map(server => server.traffic_label).filter(Boolean))];
+  return labels.length === 1 ? labels[0] : null;
+}
+
+function autoSelectRemark(base, servers) {
+  const label = autoSelectTrafficLabel(servers);
+  return label ? `${base} | Осталось: ${label}` : base;
+}
+
+// One JSON profile with all outbounds and a leastPing balancer, so Happ shows
+// a single "Автовыбор" entry instead of asking the user to pick a node.
+function buildHappAutoConfig(servers, remarks) {
+  if (!Array.isArray(servers) || servers.length < 2) return null;
+  const proxies = servers.map(buildHappOutbound).filter(Boolean);
+  if (proxies.length < 2) return null;
+  const outbounds = proxies.map((proxy, index) => ({ ...proxy.outbound, tag: `proxy-${index}` }));
+  return {
+    log: { loglevel: 'warning' },
+    dns: happDns(),
+    routing: {
+      ...happRouting(true),
+      balancers: [{
+        tag: 'bal',
+        selector: outbounds.map(outbound => outbound.tag),
+        strategy: { type: 'leastPing' },
+        fallbackTag: outbounds[0].tag
+      }]
+    },
+    inbounds: happInbounds(),
+    outbounds: [
+      ...outbounds,
+      { tag: 'direct', protocol: 'freedom' },
+      { tag: 'block', protocol: 'blackhole' }
+    ],
+    burstObservatory: { subjectSelector: ['proxy'], pingConfig: { ...AUTO_SELECT_PING } },
+    remarks
   };
 }
 
@@ -136,4 +198,18 @@ function buildHappConfigs(servers) {
   return servers.map(buildHappConfig).filter(Boolean);
 }
 
-module.exports = { buildHappConfig, buildHappConfigs, happDns, happRouting, happInbounds };
+// Auto-selection profiles go first, matching the layout users know from other
+// providers. Ordinary and LTE / base-station nodes are balanced separately so
+// a slow LTE node never wins the common "Автовыбор" profile.
+function buildHappSubscription(servers) {
+  const special = server => Boolean(server.special) || isSpecialNodeName(server.name);
+  const ordinaryServers = servers.filter(server => !special(server));
+  const specialServers = servers.filter(special);
+  return [
+    buildHappAutoConfig(ordinaryServers, autoSelectRemark(AUTO_SELECT_REMARK, ordinaryServers)),
+    buildHappAutoConfig(specialServers, autoSelectRemark(AUTO_SELECT_LTE_REMARK, specialServers)),
+    ...buildHappConfigs(servers)
+  ].filter(Boolean);
+}
+
+module.exports = { buildHappConfig, buildHappConfigs, buildHappAutoConfig, buildHappSubscription, happDns, happRouting, happInbounds, AUTO_SELECT_REMARK, AUTO_SELECT_LTE_REMARK };

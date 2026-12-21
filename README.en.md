@@ -187,6 +187,13 @@ http://your-domain.com/join/{user_id}/happ.json
 
 Each array item corresponds to one server from the subscription and contains its outbound with the original address, port, and credentials, plus the same `routing` block for ads, BitTorrent, Russian, and local resources.
 
+The first items are two shared auto-select profiles:
+
+- **Автовыбор** — combines all ordinary nodes; Happ picks the fastest one via `leastPing` (Xray `burstObservatory` + balancer).
+- **Автовыбор LTE** — the same for LTE / base-station / white-list nodes. When the source reports remaining traffic, it is appended to the profile name: `Автовыбор LTE | Осталось: 78.9 GB`.
+
+A profile is added only when its group has at least two nodes. Remaining traffic and expiry from the source `subscription-userinfo` are also reflected in LTE node names and the subscription `expire` header.
+
 ## Caddy Integration
 
 Add the following to your `Caddyfile` (replace ${PORT} with your PORT from `.env`):

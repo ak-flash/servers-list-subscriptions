@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildHappConfig, buildHappConfigs } = require('../src/utils/happConfig');
+const { buildHappConfig, buildHappConfigs, buildHappSubscription } = require('../src/utils/happConfig');
 const { UUID, link } = require('./fixtures');
 
 test('Happ config wraps a VLESS server with routing, DNS, inbounds and standard outbounds', () => {
@@ -50,4 +50,41 @@ test('Happ config applies per-user UUID for override mode and skips unsupported 
   const unsupported = { id: 'ss', name: 'SS', link: 'ss://opaque.example/secret', origin: 'manual', credential_mode: 'original', traffic_limit: 0 };
   assert.equal(buildHappConfig(unsupported), null);
   assert.deepEqual(buildHappConfigs([override, unsupported]).map(item => item.remarks), ['Override']);
+});
+
+test('Happ subscription adds leastPing auto-select profiles for ordinary and LTE nodes', () => {
+  const server = (id, host, name, extra = {}) => ({ id, name, link: link(host, '', name), origin: 'manual', credential_mode: 'original', traffic_limit: 0, ...extra });
+  const servers = [
+    server('a', 'a.example.com', 'Finland'),
+    server('b', 'b.example.com', 'Sweden'),
+    server('lte1', 'lte1.example.com', 'Germany LTE', { special: true, traffic_label: '78.9 GB' }),
+    server('lte2', 'lte2.example.com', 'Poland LTE', { special: true, traffic_label: '78.9 GB' })
+  ];
+  const configs = buildHappSubscription(servers);
+  assert.deepEqual(configs.map(item => item.remarks), [
+    'Автовыбор',
+    'Автовыбор LTE | Осталось: 78.9 GB',
+    'Finland', 'Sweden', 'Germany LTE', 'Poland LTE'
+  ]);
+
+  const [ordinary, lte] = configs;
+  assert.deepEqual(ordinary.outbounds.map(outbound => outbound.tag), ['proxy-0', 'proxy-1', 'direct', 'block']);
+  assert.deepEqual(ordinary.routing.balancers, [{
+    tag: 'bal', selector: ['proxy-0', 'proxy-1'], strategy: { type: 'leastPing' }, fallbackTag: 'proxy-0'
+  }]);
+  assert.deepEqual(ordinary.burstObservatory.subjectSelector, ['proxy']);
+  assert.equal(ordinary.routing.rules.find(rule => rule.domain?.includes('domain:habr.com')).balancerTag, 'bal');
+  assert.equal(ordinary.routing.rules.find(rule => rule.domain?.includes('domain:habr.com')).outboundTag, undefined);
+  assert.deepEqual(ordinary.routing.rules.at(-1), { network: 'tcp,udp', balancerTag: 'bal' });
+  assert.deepEqual(lte.outbounds.map(outbound => outbound.tag), ['proxy-0', 'proxy-1', 'direct', 'block']);
+
+  // A single node already is a choice; no redundant auto profile.
+  assert.deepEqual(buildHappSubscription([servers[0], servers[2]]).map(item => item.remarks), ['Finland', 'Germany LTE']);
+});
+
+test('Happ auto-select label is omitted when LTE sources report different quotas', () => {
+  const make = (id, traffic) => ({ id, name: `${id} LTE`, link: link(`${id}.example.com`, '', `${id} LTE`),
+    origin: 'source', credential_mode: 'original', traffic_limit: 0, special: true, traffic_label: traffic });
+  const configs = buildHappSubscription([make('a', '10 GB'), make('b', '20 GB')]);
+  assert.equal(configs[0].remarks, 'Автовыбор LTE');
 });

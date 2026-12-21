@@ -26,7 +26,7 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
     const specialLimit = separateSpecial ? binding.special_node_limit : null;
     const report = { source_id: binding.source_id, name: binding.name, requested: binding.node_limit,
       requested_special: specialLimit, separate_special: separateSpecial, available: 0, available_special: 0,
-      selected: [], selected_special: 0, excluded: {}, nodes: [], resolved_at: now };
+      selected: [], selected_special: 0, excluded: {}, nodes: [], expire_at: null, resolved_at: now };
     const exclude = reason => { report.excluded[reason] = (report.excluded[reason] || 0) + 1; };
     const noteNode = (node, reason, special = isSpecialNodeName(node.name)) => report.nodes.push({
       id: node.id, name: node.name, host: node.host, port: node.port, latency_ms: node.latency_ms ?? null,
@@ -52,6 +52,9 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
     const selectedInOrder = [];
     let sourceMetadata = {};
     try { sourceMetadata = JSON.parse(binding.metadata_json || '{}') || {}; } catch { /* Tolerate legacy malformed metadata. */ }
+    report.expire_at = Number.isFinite(sourceMetadata.expire) && sourceMetadata.expire > 0
+      ? sourceMetadata.expire * 1000
+      : (Number.isFinite(sourceMetadata.notice_expires_at) ? sourceMetadata.notice_expires_at : null);
     const trafficLabel = remainingTrafficLabel(sourceMetadata);
     for (const node of pool) {
       const special = isSpecialNodeName(node.name);
@@ -59,7 +62,7 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
       // white-list nodes, so append the remaining traffic to their names.
       const name = special && trafficLabel ? `${binding.name} - ${node.name} | Осталось: ${trafficLabel}` : `${binding.name} - ${node.name}`;
       const server = { id: node.id, name, remark: node.name, link: node.raw_link, credential_mode: 'original',
-        origin: 'source', special, host: node.host, port: node.port, protocol: node.protocol,
+        origin: 'source', special, traffic_label: special ? trafficLabel : null, host: node.host, port: node.port, protocol: node.protocol,
         last_checked_at: node.last_checked_at, checked_address: node.checked_address, latency_ms: node.latency_ms, test_target_id: node.test_target_id,
         probe_profile: node.probe_profile || 'full', score: node.score ?? null, throughput_bps: node.throughput_bps ?? null,
          fast_status: node.fast_status ?? null, fast_latency_ms: node.fast_latency_ms ?? null, fast_checked_at: node.fast_checked_at ?? null,
