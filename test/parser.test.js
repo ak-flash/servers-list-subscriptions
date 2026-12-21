@@ -319,7 +319,7 @@ test('Reality parameters are validated, included in identity and mapped to the p
   assert.equal(built.outbounds[0].settings.vnext[0].users[0].id, UUID);
   assert.equal(built.outbounds[0].settings.vnext[0].users[0].flow, 'xtls-rprx-vision');
   assert.deepEqual(built.outbounds[0].streamSettings.realitySettings, {
-    serverName: 'cover.example.com', fingerprint: 'chrome', password: publicKey, shortId: 'a1b2', spiderX: '/check?foo=bar'
+    serverName: 'cover.example.com', fingerprint: 'chrome', publicKey, shortId: 'a1b2', spiderX: '/check?foo=bar'
   });
   assert.equal(built.outbounds[0].streamSettings.tlsSettings, undefined);
   for (const invalid of [uri.replace(publicKey, 'bad-key'), uri.replace(publicKey, publicKey + '='), uri.replace('sid=A1B2', 'sid=abc'),
@@ -354,7 +354,7 @@ test('VLESS XHTTP with Reality preserves transport settings and builds Xray conf
   const built = buildXrayConfig(parsed.config, '84.201.180.13', 12000, { user: 'test', password: 'test' });
   assert.deepEqual(built.outbounds[0].streamSettings.xhttpSettings, { host: 'api-maps.yandex.ru', path: '/', mode: 'auto' });
   assert.equal(built.outbounds[0].streamSettings.network, 'xhttp');
-  assert.equal(built.outbounds[0].streamSettings.realitySettings.password, parsed.config.reality.publicKey);
+  assert.equal(built.outbounds[0].streamSettings.realitySettings.publicKey, parsed.config.reality.publicKey);
   assert.equal(parseVless(raw.replace('type=xhttp', 'type=grpc')).capability, 'unsupported');
   const richExtra = { xPaddingBytes: '100-1000', xPaddingObfsMode: false, xPaddingKey: '', xPaddingHeader: '', xPaddingPlacement: '', xPaddingMethod: '', uplinkHTTPMethod: '', sessionIDPlacement: '', sessionIDKey: '', sessionIDTable: '', sessionIDLength: '0', seqPlacement: '', seqKey: '', uplinkDataPlacement: '', uplinkDataKey: '', uplinkChunkSize: '0', noGRPCHeader: false, noSSEHeader: false, scMaxEachPostBytes: '0', scMinPostsIntervalMs: '0', scMaxBufferedPosts: 0, scStreamUpServerSecs: '0', serverMaxHeaderBytes: 0, xmux: { maxConcurrency: '16-32', maxConnections: '0', cMaxReuseTimes: '64-128', hMaxRequestTimes: '0', hMaxReusableSecs: '0', hKeepAlivePeriod: 0 }, downloadSettings: null, extra: null };
   const rich = parseVless(raw.replace('extra=null', `extra=${encodeURIComponent(JSON.stringify(richExtra))}`));
@@ -403,7 +403,7 @@ test('VLESS gRPC with Reality preserves serviceName and multi mode', () => {
   const emptyAuthority = parseVless(raw.replace('serviceName=google.storage.v2.Storage', 'authority=&serviceName=google.storage.v2.Storage'));
   assert.equal(emptyAuthority.capability, 'supported');
   assert.equal(emptyAuthority.config.grpc.authority, undefined);
-  assert.equal(built.outbounds[0].streamSettings.realitySettings.password, parsed.config.reality.publicKey);
+  assert.equal(built.outbounds[0].streamSettings.realitySettings.publicKey, parsed.config.reality.publicKey);
   assert.equal(parseVless(raw.replace('serviceName=google.storage.v2.Storage', 'serviceName=')).capability, 'supported');
   const emptyServiceName = parseVless('vless://1bb2af63-4472-44ed-9c70-8f316258b68b@62.152.58.90:443?encryption=none&fp=random&mode=gun&pbk=JBKJlzuJH1YzDHAoz28wEKbzWTGpDpKjgtSq0oT0a0k&security=reality&sid=27e53bbcab7593d7&sni=360.yandex.ru&type=grpc#Poland');
   assert.equal(emptyServiceName.capability, 'supported');

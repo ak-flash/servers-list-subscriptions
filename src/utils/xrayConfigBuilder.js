@@ -149,8 +149,10 @@ function buildXrayConfig(node, address, port, credentials, certificateAuthority,
   } else if (node.security === 'reality') {
     streamSettings.realitySettings = {
       serverName: node.sni, fingerprint: node.fingerprint,
-      // Xray 26 uses "password" for the X25519 public key; VLESS URIs still use "pbk".
-      password: node.reality.publicKey, shortId: node.reality.shortId, spiderX: node.reality.spiderX
+      // "password" is only an alias added in Xray 25.3; older cores (including
+      // some Happ builds) reject the config with empty "publicKey". Use the
+      // canonical field that every version understands.
+      publicKey: node.reality.publicKey, shortId: node.reality.shortId, spiderX: node.reality.spiderX
     };
     if (node.reality.mldsa65Verify) streamSettings.realitySettings.mldsa65Verify = node.reality.mldsa65Verify;
   }
@@ -164,7 +166,7 @@ function buildXrayConfig(node, address, port, credentials, certificateAuthority,
   if (node.finalmask) streamSettings.finalmask = buildFinalmask(node);
   const outbounds = [{
     tag: 'probe-vpn', protocol: 'vless',
-     settings: { vnext: [{ address, port: node.port, users: [{ id: node.uuid, encryption: node.encryption, flow: node.flow, packetEncoding: node.packetEncoding }] }] },
+     settings: { vnext: [{ address, port: node.port, users: [{ id: node.uuid, encryption: node.encryption, flow: node.flow, ...(node.packetEncoding ? { packetEncoding: node.packetEncoding } : {}) }] }] },
     streamSettings, mux: { enabled: false }
   }];
   if (httpProxy) {

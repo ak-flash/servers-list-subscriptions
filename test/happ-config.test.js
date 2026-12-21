@@ -27,6 +27,15 @@ test('Happ config preserves the exact case of a VLESS credential', () => {
   assert.equal(config.outbounds[0].settings.vnext[0].users[0].id, 'Fluffy_VPN-zKZUa4Ie');
 });
 
+test('Happ config emits REALITY publicKey accepted by older cores', () => {
+  const raw = 'vless://12b18374-4592-4492-a1a4-9281ee27c133@213.165.59.193:443?type=tcp&security=reality&pbk=miIonqa1ZCte0k85gxqWaMzZ3k5GO83F6le4U5pM3GI&fp=firefox&sni=d.skyrealm.ru&sid=64e557b406dc&spx=%2F&flow=xtls-rprx-vision#Reality';
+  const server = { id: 'reality', name: 'Reality', link: raw, origin: 'source', credential_mode: 'original', traffic_limit: 0 };
+  const outbound = buildHappConfig(server).outbounds[0];
+  assert.equal(outbound.streamSettings.realitySettings.publicKey, 'miIonqa1ZCte0k85gxqWaMzZ3k5GO83F6le4U5pM3GI');
+  assert.equal(outbound.streamSettings.realitySettings.password, undefined);
+  assert.equal(outbound.settings.vnext[0].users[0].flow, 'xtls-rprx-vision');
+});
+
 test('Happ config keeps original Hysteria2 credentials and options', () => {
   const raw = 'hy2://5опароап6@backup2.ak-vps.ru:443/?sni=backup2.ak-vps.ru&alpn=h3#Hysteria2';
   const server = { id: 'hy2', name: 'HY2', link: raw, origin: 'manual', credential_mode: 'original', traffic_limit: 0 };
