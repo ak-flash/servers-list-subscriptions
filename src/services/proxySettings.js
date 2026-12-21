@@ -50,7 +50,7 @@ function loadSettings(config = {}) {
   const mode = ['disabled', 'extra', 'only'].includes(modeRow?.value) ? modeRow.value : undefined;
   const checkIntervalSeconds = checkIntervalRow ? parseSeconds(checkIntervalRow.value, config.checkIntervalMs / 1000, 300, 86400, 'Интервал VPN-проверки') : undefined;
   const happUpdateIntervalHours = happUpdateRow
-    ? parseInteger(happUpdateRow.value, HAPP_UPDATE_MIN_HOURS, HAPP_UPDATE_MAX_HOURS, 'Интервал автообновления Happ')
+    ? parseInteger(happUpdateRow.value, HAPP_UPDATE_MIN_HOURS, HAPP_UPDATE_MAX_HOURS, 'Интервал автообновления Happ (0 — настраивает пользователь)')
     : undefined;
   const defaults = {
     sourceTimeoutSeconds: config.sourceTimeoutMs === undefined ? undefined : config.sourceTimeoutMs / 1000,
@@ -79,7 +79,7 @@ function saveSettings(values, config = {}) {
   const proxyMode = ['disabled', 'extra', 'only'].includes(mode) ? mode : 'extra';
   const checkSeconds = parseSeconds(checkIntervalSeconds ?? config.checkIntervalMs / 1000 ?? 300, 300, 300, 86400, 'Интервал VPN-проверки');
   const happUpdateHours = parseInteger(happUpdateIntervalHours ?? config.profileUpdateHours ?? 1,
-    HAPP_UPDATE_MIN_HOURS, HAPP_UPDATE_MAX_HOURS, 'Интервал автообновления Happ (0 — отключить)');
+    HAPP_UPDATE_MIN_HOURS, HAPP_UPDATE_MAX_HOURS, 'Интервал автообновления Happ (0 — настраивает пользователь)');
   const parsed = {};
   const defaults = {
     sourceTimeoutSeconds: config.sourceTimeoutMs / 1000,

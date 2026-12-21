@@ -7,7 +7,7 @@ const { KEY_HAPP_UPDATE_INTERVAL } = require('../src/services/proxySettings');
 const { hashPassword } = require('../src/utils/passwords');
 const { link } = require('./fixtures');
 
-test('HTTP settings set, validate and disable Happ subscription auto-update', async t => {
+test('HTTP settings set, validate and hand Happ subscription auto-update to the user', async t => {
   await db.initDb({ filePath: ':memory:' });
   db.run("INSERT INTO users (id, username, password, must_change_password) VALUES ('admin-test', 'test-admin', ?, 0), ('u', 'user', NULL, 0)", [hashPassword('test-password')]);
   scheduler.checker.status = { available: true, version: subscriptionConfig.xrayVersion };
@@ -22,7 +22,7 @@ test('HTTP settings set, validate and disable Happ subscription auto-update', as
 
   const settingsPage = await (await request('/admin/settings', { headers: { cookie } })).text();
   const csrf = /name="_csrf" value="([a-f\d]+)"/.exec(settingsPage)[1];
-  assert.match(settingsPage, /id="happUpdateIntervalHours"[^>]*value="1"/);
+  assert.match(settingsPage, /id="happUpdateIntervalHours"[^>]*value="0"/);
 
   const created = await post('/admin/servers', { _csrf: csrf, link: link('one.example.com'), name: 'Manual one', credential_mode: 'original' }, cookie);
   assert.equal(created.status, 302);
@@ -36,9 +36,9 @@ test('HTTP settings set, validate and disable Happ subscription auto-update', as
   };
 
   const initial = await readProfile();
-  assert.equal(initial.header, '1');
-  assert.ok(initial.decoded.includes('#profile-update-interval: 1'));
-  assert.equal((await request('/join/u/happ.json')).headers.get('profile-update-interval'), '1');
+  assert.equal(initial.header, '0');
+  assert.ok(initial.decoded.includes('#profile-update-interval: 0'));
+  assert.equal((await request('/join/u/happ.json')).headers.get('profile-update-interval'), '0');
 
   const saved = await post('/admin/settings', {
     _csrf: csrf, proxyUrl: '', proxyMode: 'disabled', happUpdateIntervalHours: '6'
@@ -55,7 +55,7 @@ test('HTTP settings set, validate and disable Happ subscription auto-update', as
   }, cookie);
   assert.equal(invalid.status, 200);
   const invalidPage = await invalid.text();
-  assert.match(invalidPage, /Интервал автообновления Happ \(0 — отключить\): допустимо 0–730/);
+  assert.match(invalidPage, /Интервал автообновления Happ \(0 — настраивает пользователь\): допустимо 0–730/);
   assert.match(invalidPage, /id="happUpdateIntervalHours"[^>]*value="731"/);
   assert.equal(db.get('SELECT value FROM app_state WHERE key = ?', [KEY_HAPP_UPDATE_INTERVAL]).value, '6');
   assert.equal((await readProfile()).header, '6');

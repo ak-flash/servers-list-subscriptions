@@ -705,7 +705,7 @@ const dictionaries = {
      'Некорректный порядок серверов.': 'Invalid server order.',
      'Один из серверов не найден.': 'One of the servers was not found.',
      'Интервал автообновления Happ, часов': 'Happ auto-update interval, hours',
-     '0 — отключить автообновление, 1–730 — интервал в часах. Значение передаётся в заголовке profile-update-interval и в Base64-подписке.': '0 disables auto-update; 1–730 is the interval in hours. The value is sent in the profile-update-interval header and in the Base64 subscription.',
+     'Happ применяет серверный интервал при каждом обновлении и перекрывает выбор пользователя. 0 — не задавать интервал: пользователь настроит автообновление в Happ сам; 1–730 — принудительный интервал в часах.': 'Happ reapplies the server interval on every subscription update and overrides the user’s choice. 0 means “do not set an interval”: the user configures auto-update in Happ themselves; 1–730 is a forced interval in hours.',
      'Маршрутизация Happ': 'Happ routing',
      'С маршрутизацией': 'With routing',
      'Без маршрутизации': 'Without routing',

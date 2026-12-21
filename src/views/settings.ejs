@@ -41,7 +41,7 @@
         <div>
           <label class="block text-sm font-medium mb-1" for="happUpdateIntervalHours"><%= t('Интервал автообновления Happ, часов') %></label>
           <input id="happUpdateIntervalHours" name="happUpdateIntervalHours" type="number" min="0" max="730" step="1" value="<%= happUpdateIntervalHours %>" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
-          <p class="mt-1 text-xs text-gray-500"><%= t('0 — отключить автообновление, 1–730 — интервал в часах. Значение передаётся в заголовке profile-update-interval и в Base64-подписке.') %></p>
+          <p class="mt-1 text-xs text-gray-500"><%= t('Happ применяет серверный интервал при каждом обновлении и перекрывает выбор пользователя. 0 — не задавать интервал: пользователь настроит автообновление в Happ сам; 1–730 — принудительный интервал в часах.') %></p>
         </div>
         <div>
           <label class="block text-sm font-medium mb-1" for="happRouting"><%= t('Правила маршрутизации Happ (JSON)') %></label>
