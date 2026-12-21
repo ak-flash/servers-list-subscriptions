@@ -101,7 +101,7 @@ function parseHysteria2(raw) {
   } catch {
     throw new SubscriptionError('invalid_link');
   }
-  if (url.protocol !== 'hysteria2:' || !url.username || url.password || !url.port || !['', '/'].includes(url.pathname)) {
+  if (!/^(?:hysteria2|hy2):/.test(url.protocol) || !url.username || url.password || !url.port || !['', '/'].includes(url.pathname)) {
     throw new SubscriptionError('invalid_link');
   }
   const host = normalizeHost(url.hostname);
@@ -335,6 +335,7 @@ function serializeVless(config, name = '') {
 function effectiveFingerprint(link) {
   try {
     if (link.startsWith('vless://')) return parseVless(link).fingerprint;
+    if (/^(?:hysteria2|hy2):\/\//i.test(link)) return parseHysteria2(link).fingerprint;
     if (link.startsWith('vmess://')) {
       const config = JSON.parse(Buffer.from(link.slice(8).split('#')[0], 'base64').toString('utf8'));
       delete config.ps;

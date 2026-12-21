@@ -20,7 +20,7 @@ function parseSubscriptionNode(rawLink) {
   try {
     if (typeof rawLink !== 'string' || rawLink.length > 16384 || /[\u0000-\u001f\u007f]/u.test(rawLink)) throw new SubscriptionError('invalid_link');
     const isVless = /^vless:\/\//i.test(rawLink);
-    const isHysteria2 = /^hysteria2:\/\//i.test(rawLink);
+    const isHysteria2 = /^(?:hysteria2|hy2):\/\//i.test(rawLink);
     const isVmess = /^vmess:\/\//i.test(rawLink);
     const isTrojan = /^trojan:\/\//i.test(rawLink);
     if (!isVless && !isHysteria2 && !isVmess && !isTrojan) {
@@ -36,7 +36,7 @@ function parseSubscriptionNode(rawLink) {
     return {
       rawLink: rawLink.slice(0, 16384), config: null, fingerprint: fingerprint({ raw: rawLink }),
       name: unsupported ? 'Неподдерживаемая ссылка' : 'Некорректная ссылка',
-      protocol: unsupported ? 'other' : (/^hysteria2:\/\//i.test(rawLink) ? 'hysteria2' : /^vmess:\/\//i.test(rawLink) ? 'vmess' : /^trojan:\/\//i.test(rawLink) ? 'trojan' : 'vless'), host: null, port: null,
+      protocol: unsupported ? 'other' : (/^(?:hysteria2|hy2):\/\//i.test(rawLink) ? 'hysteria2' : /^vmess:\/\//i.test(rawLink) ? 'vmess' : /^trojan:\/\//i.test(rawLink) ? 'trojan' : 'vless'), host: null, port: null,
       capability: unsupported ? 'unsupported' : 'invalid', error: safeError(error, 'invalid_link').message
     };
   }
@@ -52,7 +52,7 @@ function parseSubscription(body, { maxNodes = 1000 } = {}) {
   text = text.replace(/^\uFEFF/, '').trim();
   // Some providers concatenate URI records with a space instead of a newline.
   // Split only at a new protocol scheme so encoded/name spaces remain untouched.
-  text = text.replace(/\s+(?=(?:vless|vmess|trojan|hysteria2):\/\/)/gi, '\n');
+  text = text.replace(/\s+(?=(?:vless|vmess|trojan|hysteria2|hy2):\/\/)/gi, '\n');
   if (!text) throw new SubscriptionError('empty_source');
   let format = 'plain';
   if (!/(?:^|\n)\s*[a-z][a-z\d+.-]*:\/\//i.test(text)) {
@@ -60,7 +60,7 @@ function parseSubscription(body, { maxNodes = 1000 } = {}) {
     text = decodeBase64Strict(text).replace(/^\uFEFF/, '').trim();
     // Providers may encode URI records separated by spaces inside Base64.
     // Split only before a new known scheme; preserve spaces in names/payloads.
-    text = text.replace(/\s+(?=(?:vless|vmess|trojan|hysteria2):\/\/)/gi, '\n');
+    text = text.replace(/\s+(?=(?:vless|vmess|trojan|hysteria2|hy2):\/\/)/gi, '\n');
     format = 'base64';
   }
   if (/^\s*</.test(text)) throw new SubscriptionError('unsupported_format');

@@ -20,7 +20,7 @@ Xray runs as a temporary client to test external VPN nodes. User traffic goes di
 
 - **Admin panel** for managing servers and users
 - **Supported protocols**: VLESS, VMess, Trojan, Shadowsocks
-- **Server import** from links (vless://, vmess://, trojan://, ss://)
+- **Server import** from links (vless://, vmess://, trojan://, hysteria2://, hy2://, ss://)
 - **Base64 subscriptions** compatible with 3X-UI, Happ, and other clients
 - **Caddy routing** with forwarding for `/join/*`
 - **External sources**: HTTP(S), plain/Base64/Base64URL VLESS, periodic updates, and a persistent catalog
@@ -178,6 +178,14 @@ http://your-domain.com/join/{user_id}
 ```
 
 The application automatically returns a Base64-encoded server list.
+
+For Happ, a separate Xray JSON list endpoint with routing rules, DNS, and inbound settings is available:
+
+```
+http://your-domain.com/join/{user_id}/happ.json
+```
+
+Each array item corresponds to one server from the subscription and contains its outbound with the original address, port, and credentials, plus the same `routing` block for ads, BitTorrent, Russian, and local resources.
 
 ## Caddy Integration
 
@@ -380,6 +388,7 @@ The token is stored in the application's local database. Do not publish it or ad
 | GET | `/admin/logout` | Log out |
 | GET | `/join/:id` | Get subscription (Base64) |
 | GET | `/join/:id/json` | Get subscription (JSON) |
+| GET | `/join/:id/happ.json`, `/join/:id/happ` | Get Happ Xray configurations with routing rules (JSON) |
 | GET | `/join/:id/qr`, `/join/:id/qr-img` | Subscription link QR code, including for users assigned only external sources |
 | GET | `/admin/subscription-sources` | Sources, catalog, and saved VPN probe results |
 | POST | `/api/subscription-sources/:id/sync` | Background fetch, `202 + jobId` |

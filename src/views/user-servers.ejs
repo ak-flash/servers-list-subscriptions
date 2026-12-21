@@ -13,6 +13,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <a href="/join/<%= user.id %>" target="_blank" rel="noopener" class="text-blue-700 underline underline-offset-4 py-2"><%= t('Открыть подписку') %> <%= user.id %></a>
         <a href="/join/<%= user.id %>/qr" target="_blank" rel="noopener" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white hover:bg-blue-800"><%= t('Открыть QR-код') %></a>
+        <a href="/join/<%= user.id %>/happ.json" target="_blank" rel="noopener" class="inline-flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-700 hover:bg-slate-50"><%= t('Открыть Happ JSON') %></a>
       </div>
       <p class="text-sm text-gray-600 mt-3"><%= t('Изменения состава появятся в VPN-клиенте после обновления подписки.') %></p>
     </section>

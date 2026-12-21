@@ -1,4 +1,4 @@
-const { parseVless } = require('./protocolParsers');
+const { parseVless, parseHysteria2 } = require('./protocolParsers');
 
 function readVmessLink(link) {
     const separator = link.slice(8).search(/[?#]/);
@@ -44,7 +44,7 @@ function extractNameFromLink(link) {
         catch { /* Keep legacy fragment names readable. */ }
     }
 
-    if (/^(vless|vmess|trojan|hysteria2|ss):\/\//i.test(link)) {
+    if (/^(vless|vmess|trojan|hysteria2|hy2|ss):\/\//i.test(link)) {
         const hashIndex = link.indexOf('#');
         if (hashIndex !== -1 && hashIndex < link.length - 1) {
             try { return decodeURIComponent(link.slice(hashIndex + 1)); }
@@ -59,9 +59,10 @@ function extractHostPortFromLink(link) {
     link = link.trim();
 
     try {
-        if (/^(vless|trojan|hysteria2):\/\//i.test(link)) {
+        if (/^(vless|trojan|hysteria2|hy2):\/\//i.test(link)) {
             const url = new URL(link);
-            return { host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port) || null, protocol: url.protocol.slice(0, -1) };
+            const protocol = url.protocol.slice(0, -1);
+            return { host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port) || null, protocol: protocol === 'hy2' ? 'hysteria2' : protocol };
         }
         if (/^vmess:\/\//i.test(link)) {
             const config = readVmessLink(link).config;
@@ -188,6 +189,9 @@ function publicServer(server) {
             const url = new URL(link);
             Object.assign(result, { password: decodeURIComponent(url.username), network: url.searchParams.get('type') || 'tcp',
                 tls: url.searchParams.get('security') || 'tls', sni: url.searchParams.get('sni') || info.host, path: url.searchParams.get('path') || '' });
+        } else if (info.protocol === 'hysteria2') {
+            const { config } = parseHysteria2(link);
+            Object.assign(result, { password: config.password, network: 'hysteria', tls: 'tls', sni: config.sni, alpn: config.alpn, config });
         }
     } catch { /* The original link remains authoritative for legacy manual formats. */ }
     return result;

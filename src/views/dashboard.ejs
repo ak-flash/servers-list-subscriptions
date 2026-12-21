@@ -277,16 +277,11 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                                         <%= user.last_request_at ? date(user.last_request_at) : '—' %>
                                     </td>
                                     <td class="py-3">
-                                        <div class="flex items-center gap-2">
-                                            <a href="/join/<%= user.id %>#Подписка_<%= user.username %>" target="_blank"
-                                                class="bg-blue-50 px-2 py-1 rounded text-sm break-all hover:bg-blue-100 text-blue-600">
-                                                <%= user.id %>
-                                            </a>
-                                            <button onclick="showQrModal('<%= user.id %>', '<%= user.username %>')"
-                                                class="bg-green-600 text-white px-2 py-1 rounded text-sm hover:bg-green-700">
-                                                QR
-                                            </button>
-                                        </div>
+                                        <button type="button" onclick="showLinksModal(this.dataset.userId, this.dataset.username)"
+                                            data-user-id="<%= user.id %>" data-username="<%= user.username %>"
+                                            class="inline-flex min-h-[38px] items-center rounded-lg bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-600 hover:bg-blue-100">
+                                            <%= t('Ссылка') %>
+                                        </button>
                                     </td>
                                     <td class="py-3">
                                         <div class="flex gap-2 items-center">
@@ -333,14 +328,11 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                                 </div>
                                 <div class="mb-3 text-sm font-semibold text-slate-800"><%= user.formatted_monthly %></div>
                                         <div class="flex flex-wrap gap-2 mb-3">
-                                            <button onclick="showQrModal('<%= user.id %>', '<%= user.username %>')"
-                                                class="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700">
-                                                <%= t('QR код') %>
-                                            </button>
-                                            <a href="/join/<%= user.id %>#Подписка_<%= user.username %>" target="_blank"
-                                                class="bg-blue-50 px-3 py-1 rounded text-sm hover:bg-blue-100 text-blue-600">
+                                            <button type="button" onclick="showLinksModal(this.dataset.userId, this.dataset.username)"
+                                                data-user-id="<%= user.id %>" data-username="<%= user.username %>"
+                                                class="inline-flex min-h-[38px] items-center rounded-lg bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-600 hover:bg-blue-100">
                                                 <%= t('Ссылка') %>
-                                            </a>
+                                            </button>
                                         </div>
                                         <div class="flex flex-wrap gap-2">
                                             <a href="/admin/users/<%= user.id %>/servers"
@@ -388,44 +380,96 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
         </div>
     </main>
 
-    <div id="qr-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" style="display: none;">
-        <div class="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full mx-4">
+    <div id="links-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="links-modal-title">
+        <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4" style="max-height: 90vh; overflow-y: auto;">
             <div class="flex justify-between items-center mb-4">
-                <h3 id="qr-modal-title" class="text-lg font-semibold"><%= t('QR код') %></h3>
-                <button onclick="closeQrModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+                <h3 id="links-modal-title" class="text-lg font-semibold"><%= t('Ссылки подписки') %></h3>
+                <button type="button" onclick="closeLinksModal()" class="text-gray-500 hover:text-gray-700 text-2xl" aria-label="<%= t('Закрыть') %>">&times;</button>
             </div>
-            <div class="flex justify-center">
-                <img id="qr-modal-img" src="" alt="<%= t('QR код') %>" class="rounded">
+            <div class="space-y-4">
+                <section class="rounded-lg border border-slate-200 p-4">
+                    <h4 class="font-semibold text-slate-900"><%= t('Обычная подписка') %></h4>
+                    <div class="mt-2 flex gap-2">
+                        <input id="subscription-link" type="text" readonly class="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">
+                        <button type="button" onclick="copySubscriptionLink('subscription-link', this)" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"><%= t('Копировать') %></button>
+                    </div>
+                    <div class="mt-3 flex justify-center">
+                        <img id="subscription-qr" src="" alt="<%= t('QR-код обычной подписки') %>" width="300" height="300" class="max-w-full rounded">
+                    </div>
+                </section>
+                <section class="rounded-lg border border-slate-200 p-4">
+                    <h4 class="font-semibold text-slate-900"><%= t('С маршрутизацией (Happ)') %></h4>
+                    <div class="mt-2 flex gap-2">
+                        <input id="happ-link" type="text" readonly class="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">
+                        <button type="button" onclick="copySubscriptionLink('happ-link', this)" class="inline-flex min-h-[44px] items-center rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800"><%= t('Копировать') %></button>
+                    </div>
+                    <div class="mt-3 flex justify-center">
+                        <img id="happ-qr" src="" alt="<%= t('QR-код Happ с маршрутизацией') %>" width="300" height="300" class="max-w-full rounded">
+                    </div>
+                </section>
             </div>
-            <p class="text-center text-sm text-gray-500 mt-3"><%= t('Сканируйте QR код приложением') %></p>
         </div>
     </div>
 
     <script nonce="<%= cspNonce %>">
         const csrfToken = '<%= csrfToken %>';
 
-        async function showQrModal(userId, username) {
+        async function showLinksModal(userId, username) {
             try {
-                const response = await fetch('/join/' + userId + '/qr-img');
+                const response = await fetch('/join/' + encodeURIComponent(userId) + '/qr-img');
+                if (!response.ok) throw new Error('Failed to load links');
                 const data = await response.json();
-                document.getElementById('qr-modal-title').textContent = '<%= t('QR код - {username}') %>'.replace('{username}', data.username);
-                document.getElementById('qr-modal-img').src = data.qrCode;
-                document.getElementById('qr-modal').style.display = 'flex';
+                document.getElementById('links-modal-title').textContent = '<%= t('Ссылки подписки - {username}') %>'.replace('{username}', data.username || username);
+                document.getElementById('subscription-link').value = data.subscriptionUrl;
+                document.getElementById('subscription-qr').src = data.qrCode;
+                document.getElementById('happ-link').value = data.happUrl;
+                document.getElementById('happ-qr').src = data.happQrCode;
+                document.getElementById('links-modal').style.display = 'flex';
             } catch (err) {
-                uiToast('<%= t('Не удалось загрузить QR-код') %>', 'error');
+                uiToast('<%= t('Не удалось загрузить ссылки') %>', 'error');
             }
         }
 
-        function closeQrModal() {
-            document.getElementById('qr-modal').style.display = 'none';
+        function closeLinksModal() {
+            document.getElementById('links-modal').style.display = 'none';
+        }
+
+        async function copySubscriptionLink(targetId, button) {
+            const input = document.getElementById(targetId);
+            if (!input || !input.value) return;
+            let copied = false;
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(input.value);
+                    copied = true;
+                }
+            } catch (err) {
+                copied = false;
+            }
+            if (!copied) {
+                input.focus();
+                input.select();
+                input.setSelectionRange(0, input.value.length);
+                try { copied = document.execCommand('copy'); } catch (err) { copied = false; }
+            }
+            if (copied) {
+                uiToast(window.appTranslations.copied || '<%= t('Скопировано') %>', 'success');
+                if (button) {
+                    const label = button.textContent;
+                    button.textContent = window.appTranslations.copied || '<%= t('Скопировано') %>';
+                    setTimeout(() => { button.textContent = label; }, 1500);
+                }
+            } else {
+                uiToast(window.appTranslations.copyFailed || '<%= t('Не удалось скопировать') %>', 'error');
+            }
         }
 
         document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') closeQrModal();
+            if (e.key === 'Escape') closeLinksModal();
         });
 
-        document.getElementById('qr-modal').addEventListener('click', function (e) {
-            if (e.target === this) closeQrModal();
+        document.getElementById('links-modal').addEventListener('click', function (e) {
+            if (e.target === this) closeLinksModal();
         });
 
         async function checkServer(serverId) {

@@ -120,6 +120,24 @@ test('Hysteria2 subscription links are parsed', () => {
   assert.deepEqual(built.outbounds[0].streamSettings.hysteriaSettings, { auth: parsed.nodes[0].config.password });
 });
 
+test('hy2:// alias is parsed as Hysteria2 with its original password and options', () => {
+  const raw = 'hy2://5опароап6@backup2.ak-vps.ru:443/?sni=backup2.ak-vps.ru&alpn=h3#Hysteria2';
+  const parsed = parseSubscription(raw);
+  assert.equal(parsed.report.supported, 1);
+  const node = parsed.nodes[0];
+  assert.equal(node.protocol, 'hysteria2');
+  assert.equal(node.name, 'Hysteria2');
+  assert.equal(node.host, 'backup2.ak-vps.ru');
+  assert.equal(node.port, 443);
+  assert.equal(node.config.password, '5опароап6');
+  assert.equal(node.config.sni, 'backup2.ak-vps.ru');
+  assert.deepEqual(node.config.alpn, ['h3']);
+  const built = buildXrayConfig(node.config, 'backup2.ak-vps.ru', 12000, { user: 'test', password: 'test' });
+  assert.equal(built.outbounds[0].protocol, 'hysteria');
+  assert.deepEqual(built.outbounds[0].streamSettings.hysteriaSettings, { auth: '5опароап6' });
+  assert.deepEqual(built.outbounds[0].streamSettings.tlsSettings.alpn, ['h3']);
+});
+
 test('VLESS WebSocket normalizes a path without a leading slash', () => {
   const raw = 'Vless://34851fc1-c4bb-4b17-a815-bc17c09e11a0@82.202.157.123:5002?type=ws&security=tls&sni=br1.centermass.net&path=media.playback.v1.SessionGateway&alpn=http%2F1.1&fp=chrome#%F0%9F%87%AC%F0%9F%87%A7%20United%20Kingdom%20%7C%20%5B%2ACIDR%5D';
   const parsed = parseSubscription(raw);

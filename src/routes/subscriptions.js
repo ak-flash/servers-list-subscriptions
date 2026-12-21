@@ -2,6 +2,7 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { resolveUserSubscription } = require('../services/subscriptionResolver');
 const { buildFullSubscription, publicServer } = require('../utils/linkBuilder');
+const { buildHappConfigs } = require('../utils/happConfig');
 const { getUserTraffic } = require('../db/database');
 const { RateLimiter } = require('../utils/rateLimiter');
 
@@ -30,10 +31,18 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
     return { userinfo, raw: buildFullSubscription(result.servers, result.user.id, result.user.username, { profileUpdateHours: currentConfig().profileUpdateHours, userinfo }) };
   }
 
-  function subscriptionUrl(req, user) {
+  function baseUrl(req) {
     const protocol = currentConfig().publicDomain ? 'https' : req.protocol;
     const host = currentConfig().publicDomain || req.get('host');
-    return `${protocol}://${host}/join/${encodeURIComponent(user.id)}#${encodeURIComponent(`Подписка_${user.username}`)}`;
+    return `${protocol}://${host}`;
+  }
+
+  function subscriptionUrl(req, user) {
+    return `${baseUrl(req)}/join/${encodeURIComponent(user.id)}#${encodeURIComponent(`Подписка_${user.username}`)}`;
+  }
+
+  function happUrl(req, user) {
+    return `${baseUrl(req)}/join/${encodeURIComponent(user.id)}/happ.json`;
   }
 
   router.get('/join/:id', (req, res) => {
@@ -53,14 +62,28 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
     res.json({ version: 2, servers: result.servers.map(publicServer), raw: profile(result).raw });
   });
 
+  function sendHappJson(req, res) {
+    const result = res.locals.subscription;
+    recordRequest(result.user.id, req);
+    const configs = buildHappConfigs(result.servers);
+    if (!configs.length) return res.status(404).send((req.t || (value => value))('Нет доступных серверов для этого пользователя'));
+    res.json(configs);
+  }
+  router.get('/join/:id/happ.json', sendHappJson);
+  router.get('/join/:id/happ', sendHappJson);
+
   for (const suffix of ['qr', 'qr-img']) {
     router.get(`/join/:id/${suffix}`, async (req, res) => {
       const { user } = res.locals.subscription;
       try {
         const url = subscriptionUrl(req, user);
-        const qrCode = await QRCode.toDataURL(url, { width: 300, margin: 2 });
+        const routingUrl = happUrl(req, user);
+        const [qrCode, happQrCode] = await Promise.all([
+          QRCode.toDataURL(url, { width: 300, margin: 2 }),
+          QRCode.toDataURL(routingUrl, { width: 300, margin: 2 })
+        ]);
         recordRequest(user.id, req);
-        if (suffix === 'qr-img') return res.json({ qrCode, username: user.username, subscriptionUrl: url });
+        if (suffix === 'qr-img') return res.json({ qrCode, username: user.username, subscriptionUrl: url, happUrl: routingUrl, happQrCode });
         res.render('subscription-qr', { user, qrCode, subscriptionUrl: url });
       } catch {
         res.status(500).send((req.t || (value => value))('Не удалось создать QR-код. Повторите попытку.'));

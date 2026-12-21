@@ -7,7 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { initDb, getDb, saveDb, closeDb, transaction, getPaginatedServers, getPaginatedUsers, getAllUsersTraffic, resetAllTraffic, getThreeXuiClientsTraffic, getThreeXuiInboundTraffic, getThreeXuiInboundTrafficTotals, getThreeXuiInboundMonthlyTraffic, getThreeXuiInboundClientTraffic, getThreeXuiUsersTraffic, getThreeXuiClientMonthlyTraffic } = require('./db/database');
 const { extractHostPortFromLink, parseLinkAndExtractName } = require('./utils/linkBuilder');
-const { parseVless } = require('./utils/protocolParsers');
+const { parseSubscriptionNode } = require('./utils/subscriptionParser');
 const { loadConfig } = require('./config/subscriptions');
 const { ProbeScheduler } = require('./services/probeScheduler');
 const { ThreeXuiScheduler } = require('./services/threeXuiScheduler');
@@ -481,9 +481,9 @@ app.post('/admin/users/:id/delete', requireAuth, requireCsrf, (req, res) => {
 
 async function checkManualServer(server) {
     try {
-        const parsed = parseVless(server.link);
-        if (parsed.capability !== 'supported') {
-            return { id: server.id, name: server.name, status: parsed.capability, errorCode: 'unsupported', errorMessage: parsed.error || req.t('Конфигурация не поддерживается') };
+        const parsed = parseSubscriptionNode(server.link);
+        if (!parsed.config || parsed.capability !== 'supported') {
+            return { id: server.id, name: server.name, status: parsed.capability, errorCode: parsed.capability === 'invalid' ? 'invalid_link' : 'unsupported', errorMessage: parsed.error || req.t('Конфигурация не поддерживается') };
         }
         const result = await manualVpnChecker.check({ normalized_config_json: JSON.stringify(parsed.config) });
         return { id: server.id, name: server.name, status: result.status, latency_ms: result.latencyMs ?? null, target_id: result.targetId ?? null,

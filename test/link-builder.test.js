@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { effectiveLink, updateLinkRemark, buildFullSubscription, publicServer } = require('../src/utils/linkBuilder');
+const { effectiveLink, updateLinkRemark, buildFullSubscription, publicServer, extractHostPortFromLink, extractNameFromLink } = require('../src/utils/linkBuilder');
 const { parseSubscription } = require('../src/utils/subscriptionParser');
 const { parseVmess } = require('../src/utils/protocolParsers');
 const { UUID } = require('./fixtures');
@@ -112,6 +112,21 @@ test('manual original mode keeps the link UUID and still renames the remark', ()
   assert.equal(decodeURIComponent(new URL(output).hash.slice(1)), 'My server');
   const limited = { ...manual, traffic_limit: 10, total_traffic: 4 * 1024 ** 3 };
   assert.equal(decodeURIComponent(new URL(effectiveLink(limited)).hash.slice(1)), 'My server | 6.0/10 GB');
+});
+
+test('manual hy2 links expose Hysteria2 host, port, password and options', () => {
+  const raw = 'hy2://5опароап6@backup2.ak-vps.ru:443/?sni=backup2.ak-vps.ru&alpn=h3#Hysteria2';
+  assert.deepEqual(extractHostPortFromLink(raw), { host: 'backup2.ak-vps.ru', port: 443, protocol: 'hysteria2' });
+  assert.equal(extractNameFromLink(raw), 'Hysteria2');
+  const server = { id: 'hy2', name: 'My HY2', link: raw, origin: 'manual', credential_mode: 'original', traffic_limit: 0 };
+  const output = effectiveLink(server);
+  assert.equal(decodeURIComponent(new URL(output).username), '5опароап6');
+  assert.equal(decodeURIComponent(new URL(output).hash.slice(1)), 'My HY2');
+  const parsed = publicServer(server);
+  assert.equal(parsed.protocol, 'hysteria2');
+  assert.equal(parsed.password, '5опароап6');
+  assert.equal(parsed.sni, 'backup2.ak-vps.ru');
+  assert.deepEqual(parsed.alpn, ['h3']);
 });
 
 test('traffic remark shows remaining over the total limit or remaining only', () => {

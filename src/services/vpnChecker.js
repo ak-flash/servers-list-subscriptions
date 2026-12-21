@@ -95,7 +95,7 @@ function startupDetail(output) {
   // credential-bearing fields. Startup diagnostics must remain bounded and
   // must never echo raw proxy/node secrets.
   let detail = String(output || '')
-    .replace(/(?:vless|vmess|trojan|hysteria2|ss):\/\/\S+/gi, '[redacted-uri]')
+    .replace(/(?:vless|vmess|trojan|hysteria2|hy2|ss):\/\/\S+/gi, '[redacted-uri]')
     .replace(/(config|settings|payload|stream|json)\s*[:=]\s*[^\s]+/gi, '$1=[redacted]')
     .replace(/(password|pass|secret|uuid|id|token|authorization|proxy-authorization)\s*[:=]\s*[^,;\s}]+/gi, '$1=[redacted]')
     .replace(/\b(?:[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\b/gi, '[redacted-uuid]')
