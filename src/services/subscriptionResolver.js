@@ -2,7 +2,7 @@ const db = require('../db/database');
 const health = require('./subscriptionHealth');
 const { effectiveLink } = require('../utils/linkBuilder');
 const { isSpecialNodeName, isLteNodeName } = require('../utils/specialNodes');
-const { remainingTrafficLabel } = require('../utils/traffic');
+const { remainingTrafficLabel, remainingTrafficBytes, trafficTotalBytes, remainingTrafficProgress } = require('../utils/traffic');
 const { loadConfig } = require('../config/subscriptions');
 
 function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()) {
@@ -26,7 +26,8 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
     const specialLimit = separateSpecial ? binding.special_node_limit : null;
     const report = { source_id: binding.source_id, name: binding.name, requested: binding.node_limit,
       requested_special: specialLimit, separate_special: separateSpecial, available: 0, available_special: 0,
-      selected: [], selected_special: 0, excluded: {}, nodes: [], expire_at: null, resolved_at: now };
+      selected: [], selected_special: 0, excluded: {}, nodes: [], expire_at: null,
+      remaining_traffic: null, traffic_total: null, traffic_label: null, traffic_progress: null, resolved_at: now };
     const exclude = reason => { report.excluded[reason] = (report.excluded[reason] || 0) + 1; };
     const noteNode = (node, reason, special = isSpecialNodeName(node.name)) => report.nodes.push({
       id: node.id, name: node.name, host: node.host, port: node.port, latency_ms: node.latency_ms ?? null,
@@ -56,6 +57,10 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
       ? sourceMetadata.expire * 1000
       : (Number.isFinite(sourceMetadata.notice_expires_at) ? sourceMetadata.notice_expires_at : null);
     const trafficLabel = remainingTrafficLabel(sourceMetadata);
+    report.remaining_traffic = remainingTrafficBytes(sourceMetadata);
+    report.traffic_total = trafficTotalBytes(sourceMetadata);
+    report.traffic_label = trafficLabel;
+    report.traffic_progress = remainingTrafficProgress(sourceMetadata);
     for (const node of pool) {
       const special = isSpecialNodeName(node.name);
       // The provider traffic restriction applies only to LTE, base-station and

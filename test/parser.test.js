@@ -477,6 +477,9 @@ test('provider traffic notices become remaining traffic metadata', () => {
   const notice = parseSubscription(`${link()}\n➡️ Осталось: 23 дня\n👉 Осталось трафика: 1,5 TB`);
   assert.equal(notice.metadata.remaining_days, 23);
   assert.equal(notice.metadata.remaining_traffic, Math.round(1.5 * 1024 ** 4));
+  const quota = parseSubscription(`${link()}\n🟢 Остаток трафика LTE: 78.9/80GB`);
+  assert.equal(quota.metadata.remaining_traffic, Math.round(78.9 * 1024 ** 3));
+  assert.equal(quota.metadata.notice_total, 80 * 1024 ** 3);
 });
 
 test('metadata lines between subscription links are ignored', () => {

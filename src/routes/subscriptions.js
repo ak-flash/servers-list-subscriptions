@@ -4,6 +4,7 @@ const { resolveUserSubscription } = require('../services/subscriptionResolver');
 const { buildFullSubscription, publicServer } = require('../utils/linkBuilder');
 const { buildHappSubscription } = require('../utils/happConfig');
 const { getUserTraffic } = require('../db/database');
+const { formatTraffic, formatTrafficRatio } = require('../utils/traffic');
 const { RateLimiter } = require('../utils/rateLimiter');
 
 module.exports = function subscriptionRoutes({ config, getConfig, recordRequest }) {
@@ -35,7 +36,35 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
       .map(source => source.expire_at);
     const expire = expiries.length ? Math.floor(Math.min(...expiries) / 1000) : 0;
     const userinfo = `upload=${traffic.total_upload || 0}; download=${traffic.total_download || 0}; total=0; expire=${expire}`;
-    return { userinfo, raw: buildFullSubscription(result.servers, result.user.id, result.user.username, { profileUpdateHours: currentConfig().profileUpdateHours, userinfo }) };
+    return {
+      userinfo,
+      announce: subscriptionAnnouncement(result.sources),
+      raw: buildFullSubscription(result.servers, result.user.id, result.user.username, { profileUpdateHours: currentConfig().profileUpdateHours, userinfo })
+    };
+  }
+
+  // Happ renders this line under the subscription name (announce header).
+  // The LTE quota is provider-wide, so it is only shown from sources that
+  // actually delivered special (LTE / base-station / white-list) nodes.
+  function subscriptionAnnouncement(sources) {
+    const delivered = sources.filter(source => Array.isArray(source.selected) && source.selected.length);
+    const trafficSources = delivered.filter(source => Number.isFinite(source.remaining_traffic));
+    if (trafficSources.length) {
+      const lteSources = trafficSources.filter(source => source.selected_special > 0);
+      const chosen = lteSources.length ? lteSources : trafficSources;
+      const remaining = chosen.reduce((sum, source) => sum + source.remaining_traffic, 0);
+      const total = chosen.every(source => Number.isFinite(source.traffic_total) && source.traffic_total >= source.remaining_traffic)
+        ? chosen.reduce((sum, source) => sum + source.traffic_total, 0)
+        : null;
+      const label = formatTrafficRatio(remaining, total) || formatTraffic(remaining);
+      return `${lteSources.length ? '🟢 Остаток трафика LTE' : '🟢 Остаток трафика'}: ${label}`;
+    }
+    const expiries = delivered.map(source => source.expire_at).filter(value => Number.isFinite(value) && value > Date.now());
+    if (expiries.length) {
+      const days = Math.max(0, Math.ceil((Math.min(...expiries) - Date.now()) / 86400000));
+      return `📆 Осталось: ${days} дн.`;
+    }
+    return null;
   }
 
   function baseUrl(req) {
@@ -60,6 +89,7 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
     res.set('profile-title', `base64:${Buffer.from('Подписка ' + result.user.username).toString('base64')}`);
     res.set('profile-update-interval', String(currentConfig().profileUpdateHours));
     res.set('subscription-userinfo', content.userinfo);
+    if (content.announce) res.set('announce', `base64:${Buffer.from(content.announce).toString('base64')}`);
     res.send(content.raw);
   });
 
@@ -74,6 +104,12 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
     recordRequest(result.user.id, req);
     const configs = buildHappSubscription(result.servers);
     if (!configs.length) return res.status(404).send((req.t || (value => value))('Нет доступных серверов для этого пользователя'));
+    const content = profile(result);
+    res.set('profile-title', `base64:${Buffer.from('Подписка ' + result.user.username).toString('base64')}`);
+    res.set('profile-update-interval', String(currentConfig().profileUpdateHours));
+    res.set('subscription-userinfo', content.userinfo);
+    // Happ shows this as a caption under the subscription name.
+    if (content.announce) res.set('announce', `base64:${Buffer.from(content.announce).toString('base64')}`);
     res.json(configs);
   }
   router.get('/join/:id/happ.json', sendHappJson);

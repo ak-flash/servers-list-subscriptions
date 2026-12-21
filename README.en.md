@@ -194,6 +194,8 @@ The first items are two shared auto-select profiles:
 
 A profile is added only when its group has at least two nodes. Remaining traffic and expiry from the source `subscription-userinfo` are also reflected in LTE node names and the subscription `expire` header.
 
+The response also carries the `announce` header — Happ renders it as a caption under the subscription name, for example `🟢 Остаток трафика LTE: 78.9/80 GB`. When the source has no traffic data but an expiry date is known, the caption becomes `📆 Осталось: N дн.`.
+
 ## Caddy Integration
 
 Add the following to your `Caddyfile` (replace ${PORT} with your PORT from `.env`):

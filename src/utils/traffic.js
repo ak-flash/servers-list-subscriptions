@@ -9,15 +9,25 @@ const TRAFFIC_UNITS = {
   tb: 1024 ** 4, tib: 1024 ** 4, 'тб': 1024 ** 4
 };
 
-const TRAFFIC_NOTICE_PATTERN = /(?:осталось(?:\s+трафика)?|остаток\s+трафика|remaining(?:\s+traffic)?|traffic\s+left|剩余流量|剩余)(?:\s+lte)?\s*[:：=\-]?\s*(\d+(?:[.,]\d+)?)\s*(?:\/\s*\d+(?:[.,]\d+)?\s*)?(tib|tb|gib|gb|mib|mb|kib|kb|тб|гб|мб|кб|b|б)(?![a-zа-яё])/iu;
+const TRAFFIC_NOTICE_PATTERN = /(?:осталось(?:\s+трафика)?|остаток\s+трафика|remaining(?:\s+traffic)?|traffic\s+left|剩余流量|剩余)(?:\s+lte)?\s*[:：=\-]?\s*(\d+(?:[.,]\d+)?)\s*(?:\/\s*(\d+(?:[.,]\d+)?)\s*)?(tib|tb|gib|gb|mib|mb|kib|kb|тб|гб|мб|кб|b|б)(?![a-zа-яё])/iu;
 
-function parseTrafficNotice(text) {
+function parseTrafficNoticeDetails(text) {
   const match = TRAFFIC_NOTICE_PATTERN.exec(String(text || ''));
   if (!match) return null;
-  const value = Number(match[1].replace(',', '.'));
-  const multiplier = TRAFFIC_UNITS[match[2].toLowerCase()];
-  if (!Number.isFinite(value) || value < 0 || !multiplier) return null;
-  return Math.round(value * multiplier);
+  const multiplier = TRAFFIC_UNITS[match[3].toLowerCase()];
+  const remaining = Number(match[1].replace(',', '.'));
+  const total = match[2] ? Number(match[2].replace(',', '.')) : null;
+  if (!Number.isFinite(remaining) || remaining < 0 || !multiplier) return null;
+  if (total !== null && (!Number.isFinite(total) || total < 0)) return null;
+  return {
+    remaining: Math.round(remaining * multiplier),
+    total: total === null ? null : Math.round(total * multiplier)
+  };
+}
+
+function parseTrafficNotice(text) {
+  const details = parseTrafficNoticeDetails(text);
+  return details ? details.remaining : null;
 }
 
 function remainingTrafficBytes(metadata) {
@@ -41,4 +51,34 @@ function remainingTrafficLabel(metadata) {
   return formatTraffic(remainingTrafficBytes(metadata));
 }
 
-module.exports = { parseTrafficNotice, remainingTrafficBytes, formatTraffic, remainingTrafficLabel };
+function trafficTotalBytes(metadata) {
+  if (!metadata || typeof metadata !== 'object') return null;
+  if (Number.isFinite(metadata.notice_total) && metadata.notice_total > 0) return Math.round(metadata.notice_total);
+  if (Number.isFinite(metadata.total) && metadata.total > 0) return Math.round(metadata.total);
+  return null;
+}
+
+// "78.9/80 GB" when the provider notice includes the quota, else "78.9 GB".
+function formatTrafficRatio(remaining, total) {
+  const remainingLabel = formatTraffic(remaining);
+  if (!remainingLabel) return null;
+  if (!Number.isFinite(total) || total < remaining) return remainingLabel;
+  return `${remainingLabel.replace(/\s*[A-Za-zА-Яа-я]+$/, '')}/${formatTraffic(total)}`;
+}
+
+function remainingTrafficProgress(metadata) {
+  const remaining = remainingTrafficBytes(metadata);
+  if (remaining === null) return null;
+  return formatTrafficRatio(remaining, trafficTotalBytes(metadata));
+}
+
+module.exports = {
+  parseTrafficNotice,
+  parseTrafficNoticeDetails,
+  remainingTrafficBytes,
+  trafficTotalBytes,
+  formatTraffic,
+  formatTrafficRatio,
+  remainingTrafficLabel,
+  remainingTrafficProgress
+};

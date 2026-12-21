@@ -1,7 +1,7 @@
 const { TextDecoder } = require('util');
 const { parseVless, parseHysteria2, parseVmess, parseTrojan, fingerprint } = require('./protocolParsers');
 const { SubscriptionError, safeError } = require('./subscriptionErrors');
-const { parseTrafficNotice } = require('./traffic');
+const { parseTrafficNotice, parseTrafficNoticeDetails } = require('./traffic');
 
 function decodeBase64Strict(text) {
   const compact = text.replace(/\s/g, '');
@@ -76,8 +76,11 @@ function parseSubscription(body, { maxNodes = 1000 } = {}) {
   if (!records.length) throw new SubscriptionError('empty_source');
   const metadata = {};
   function readNotice(notice) {
-    const remainingTraffic = parseTrafficNotice(notice);
-    if (remainingTraffic !== null) metadata.remaining_traffic = remainingTraffic;
+    const traffic = parseTrafficNoticeDetails(notice);
+    if (traffic) {
+      metadata.remaining_traffic = traffic.remaining;
+      if (traffic.total !== null) metadata.notice_total = traffic.total;
+    }
     const days = /(?:осталось\s*:?\s*|remaining\s*:?\s*)(\d+)\s*(?:дн|день|дня|days?)/iu.exec(notice);
     if (days && Number(days[1]) <= 36500) metadata.remaining_days = Number(days[1]);
     const contact = /https?:\/\/[^\s<>"']+|(?:t\.me|telegram\.me)\/[a-z\d_/?=&%-]+/iu.exec(notice);

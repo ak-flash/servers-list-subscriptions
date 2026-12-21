@@ -202,9 +202,16 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.equal(hy2Entry.sni, 'backup2.ak-vps.ru');
   assert.deepEqual(hy2Entry.alpn, ['h3']);
   assert.equal(decodeURIComponent(new URL(hy2Entry.link).username), '5опароап6');
+  db.run('UPDATE subscription_sources SET metadata_json = ? WHERE id = ?', [
+    JSON.stringify({ remaining_traffic: Math.round(78.9 * 1024 ** 3), notice_total: 80 * 1024 ** 3 }), source.id
+  ]);
   const happResponse = await request('/join/u/happ.json');
   assert.equal(happResponse.status, 200);
   assert.match(happResponse.headers.get('content-type'), /application\/json/);
+  assert.match(happResponse.headers.get('profile-title'), /^base64:/);
+  const announce = happResponse.headers.get('announce');
+  assert.match(announce, /^base64:/);
+  assert.equal(Buffer.from(announce.slice(7), 'base64').toString('utf8'), '🟢 Остаток трафика: 78.9/80 GB');
   const happ = await happResponse.json();
   assert.ok(Array.isArray(happ));
   assert.ok(happ.every(item => item.routing && item.routing.rules.length >= 5 && item.dns && item.inbounds.length === 3));
