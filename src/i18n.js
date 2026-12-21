@@ -703,7 +703,17 @@ const dictionaries = {
      'Порядок серверов сохранён': 'Server order saved',
      'Не удалось сохранить порядок серверов': 'Could not save server order',
      'Некорректный порядок серверов.': 'Invalid server order.',
-     'Один из серверов не найден.': 'One of the servers was not found.'
+     'Один из серверов не найден.': 'One of the servers was not found.',
+     'Интервал автообновления Happ, часов': 'Happ auto-update interval, hours',
+     '0 — отключить автообновление, 1–730 — интервал в часах. Значение передаётся в заголовке profile-update-interval и в Base64-подписке.': '0 disables auto-update; 1–730 is the interval in hours. The value is sent in the profile-update-interval header and in the Base64 subscription.',
+     'Маршрутизация Happ': 'Happ routing',
+     'С маршрутизацией': 'With routing',
+     'Без маршрутизации': 'Without routing',
+     'Правила маршрутизации для рекламы, BitTorrent и локальных ресурсов в Happ JSON. При отключении весь трафик идёт через VPN.': 'Routing rules for ads, BitTorrent, and local resources in Happ JSON. When disabled, all traffic goes through the VPN.',
+     'Правила маршрутизации Happ (JSON)': 'Happ routing rules (JSON)',
+     'Объект Xray routing или массив правил. Укажите outboundTag: proxy, direct или block. В профилях «Автовыбор» правило proxy автоматически направляется в balancer. Пустое поле возвращает встроенные правила.': 'An Xray routing object or an array of rules. Use outboundTag: proxy, direct, or block. In auto-select profiles, proxy rules are sent to the balancer automatically. Leave empty to restore the built-in rules.',
+     'Вставить встроенные правила': 'Insert built-in rules',
+     'Используются сохранённые правила': 'Custom rules are active'
    }
 };
 

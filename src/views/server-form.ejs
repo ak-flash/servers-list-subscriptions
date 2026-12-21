@@ -72,6 +72,16 @@
                     <p class="mt-2 text-xs text-slate-500"><%= t('В режиме «UUID из ссылки» credential не заменяется и одинаков для всех пользователей. В режиме подмены каждому пользователю выдаётся его UUID.') %></p>
                 </div>
 
+                <% const routingEnabled = !(server && (server.routing_enabled === 0 || server.routing_enabled === '0')); %>
+                <div class="mb-4">
+                    <label class="mb-2 block text-sm font-semibold text-slate-700" for="routing-enabled"><%= t('Маршрутизация Happ') %></label>
+                    <select id="routing-enabled" name="routing_enabled" class="w-full rounded-lg border border-slate-300 px-4 py-3 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                        <option value="1" <%= routingEnabled ? 'selected' : '' %>><%= t('С маршрутизацией') %></option>
+                        <option value="0" <%= !routingEnabled ? 'selected' : '' %>><%= t('Без маршрутизации') %></option>
+                    </select>
+                    <p class="mt-2 text-xs text-slate-500"><%= t('Правила маршрутизации для рекламы, BitTorrent и локальных ресурсов в Happ JSON. При отключении весь трафик идёт через VPN.') %></p>
+                </div>
+
                 <% if (server) { %>
                 <section class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
                     <h3 class="font-semibold text-slate-800"><%= t('Доступ пользователям') %></h3>

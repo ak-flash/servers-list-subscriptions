@@ -120,7 +120,7 @@ function loadConfig(env = process.env) {
     maxQueued: integer(env, 'PROBE_MAX_QUEUED', 2000, 1, 20000),
     historyDays: integer(env, 'PROBE_HISTORY_DAYS', 7, 1, 30),
     maxHistoryRows: integer(env, 'PROBE_HISTORY_MAX_ROWS', 50000, 100, 200000),
-    profileUpdateHours: integer(env, 'PROFILE_UPDATE_INTERVAL_HOURS', 1, 1, 168),
+    profileUpdateHours: integer(env, 'PROFILE_UPDATE_INTERVAL_HOURS', 1, 0, 730),
     attempts: 3,
     minSuccess: 2
   };

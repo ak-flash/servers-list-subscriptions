@@ -142,7 +142,12 @@ function effectiveLink(server) {
 function buildFullSubscription(servers, userUuid, username = 'User', options = {}) {
     const lines = [];
     lines.push(`#profile-title: Подписка ${String(username).replace(/[\r\n]/g, ' ')}`);
-    lines.push(`#profile-update-interval: ${options.profileUpdateHours || 1}`);
+    // Happ treats a non-positive profile-update-interval as "do not schedule
+    // an update", so 0 must be preserved instead of falling back to the default.
+    const profileUpdateHours = Number.isInteger(options.profileUpdateHours) && options.profileUpdateHours >= 0
+        ? options.profileUpdateHours
+        : 1;
+    lines.push(`#profile-update-interval: ${profileUpdateHours}`);
     lines.push(`#subscription-userinfo: ${options.userinfo || 'upload=0; download=0; total=0; expire=0'}`);
 
     const links = servers.map(effectiveLink).filter(Boolean);

@@ -4,6 +4,7 @@ const { effectiveLink } = require('../utils/linkBuilder');
 const { isSpecialNodeName, isLteNodeName } = require('../utils/specialNodes');
 const { remainingTrafficLabel, remainingTrafficBytes, trafficTotalBytes, remainingTrafficProgress } = require('../utils/traffic');
 const { loadConfig } = require('../config/subscriptions');
+const { normalizeHappRoutingProfile } = require('../utils/happRouting');
 
 function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()) {
   const user = db.get('SELECT id, username, is_active FROM users WHERE id = ? AND is_active = 1', [userId]);
@@ -16,7 +17,7 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
     server.link = effectiveLink(server);
     servers.push(server);
   }
-  const bindings = db.all(`SELECT us.*, s.name, s.is_active AS source_active, s.metadata_json FROM user_subscription_sources us
+  const bindings = db.all(`SELECT us.*, s.name, s.is_active AS source_active, s.metadata_json, s.routing_json FROM user_subscription_sources us
     JOIN subscription_sources s ON s.id = us.source_id WHERE us.user_id = ? ORDER BY us.priority, us.source_id`, [userId]);
   const diagnostics = [];
   for (const binding of bindings) {
@@ -53,6 +54,10 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
     const selectedInOrder = [];
     let sourceMetadata = {};
     try { sourceMetadata = JSON.parse(binding.metadata_json || '{}') || {}; } catch { /* Tolerate legacy malformed metadata. */ }
+    let routingProfile = null;
+    try {
+      routingProfile = binding.routing_json ? normalizeHappRoutingProfile(JSON.parse(binding.routing_json)) : null;
+    } catch { /* Tolerate legacy malformed routing data. */ }
     report.expire_at = Number.isFinite(sourceMetadata.expire) && sourceMetadata.expire > 0
       ? sourceMetadata.expire * 1000
       : (Number.isFinite(sourceMetadata.notice_expires_at) ? sourceMetadata.notice_expires_at : null);
@@ -68,6 +73,7 @@ function resolveUserSubscription(userId, now = Date.now(), config = loadConfig()
       const name = special && trafficLabel ? `${binding.name} - ${node.name} | Осталось: ${trafficLabel}` : `${binding.name} - ${node.name}`;
       const server = { id: node.id, name, remark: node.name, link: node.raw_link, credential_mode: 'original',
         origin: 'source', special, traffic_label: special ? trafficLabel : null, host: node.host, port: node.port, protocol: node.protocol,
+        routing_profile: routingProfile,
         last_checked_at: node.last_checked_at, checked_address: node.checked_address, latency_ms: node.latency_ms, test_target_id: node.test_target_id,
         probe_profile: node.probe_profile || 'full', score: node.score ?? null, throughput_bps: node.throughput_bps ?? null,
          fast_status: node.fast_status ?? null, fast_latency_ms: node.fast_latency_ms ?? null, fast_checked_at: node.fast_checked_at ?? null,

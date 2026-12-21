@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildHappConfig, buildHappConfigs, buildHappSubscription } = require('../src/utils/happConfig');
+const { buildHappAutoConfig, buildHappConfig, buildHappConfigs, buildHappSubscription } = require('../src/utils/happConfig');
 const { UUID, link } = require('./fixtures');
 
 test('Happ config wraps a VLESS server with routing, DNS, inbounds and standard outbounds', () => {
@@ -97,4 +97,131 @@ test('Happ auto-select label is omitted when LTE sources report different quotas
     origin: 'source', credential_mode: 'original', traffic_limit: 0, special: true, traffic_label: traffic });
   const configs = buildHappSubscription([make('a', '10 GB'), make('b', '20 GB')]);
   assert.equal(configs[0].remarks, 'Автовыбор LTE');
+});
+
+test('Happ config omits routing for servers with routing disabled and keeps it enabled by default', () => {
+  const server = { id: 'node', name: 'No routing', link: link('noroute.example.com'), origin: 'manual',
+    credential_mode: 'original', traffic_limit: 0, routing_enabled: 0 };
+  const config = buildHappConfig(server);
+  assert.equal(config.routing, undefined);
+  assert.deepEqual(config.outbounds.map(outbound => outbound.tag), ['proxy', 'direct', 'block']);
+  assert.equal(config.outbounds[0].settings.vnext[0].address, 'noroute.example.com');
+  assert.equal('routing' in config, false);
+  assert.equal(buildHappConfig({ ...server, routing_enabled: 1 }).routing.rules.length, 5);
+  assert.equal(buildHappConfig({ ...server, routing_enabled: undefined }).routing.rules.length, 5);
+});
+
+test('Happ auto-select splits routing and no-routing servers so disabled nodes get no routing rules', () => {
+  const make = (id, routing, extra = {}) => ({ id, name: id, link: link(`${id}.example.com`, '', id),
+    origin: 'manual', credential_mode: 'original', traffic_limit: 0, routing_enabled: routing, ...extra });
+  const configs = buildHappSubscription([
+    make('a', 1), make('b', 1), make('c', 0), make('d', 0),
+    make('lte1', 0, { special: true }), make('lte2', 0, { special: true })
+  ]);
+  assert.deepEqual(configs.map(item => item.remarks), [
+    'Автовыбор',
+    'Автовыбор (без маршрутизации)',
+    'Автовыбор LTE',
+    'a', 'b', 'c', 'd', 'lte1', 'lte2'
+  ]);
+  const routedAuto = configs[0];
+  assert.equal(routedAuto.routing.rules.length, 6);
+  const noRoutingAuto = configs[1];
+  assert.deepEqual(noRoutingAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
+  assert.equal(noRoutingAuto.routing.balancers[0].selector.length, 2);
+  assert.deepEqual(noRoutingAuto.outbounds.map(outbound => outbound.tag), ['proxy-0', 'proxy-1', 'direct', 'block']);
+  const lteAuto = configs[2];
+  assert.deepEqual(lteAuto.routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
+  for (const name of ['c', 'd', 'lte1', 'lte2']) {
+    assert.equal(configs.find(item => item.remarks === name).routing, undefined);
+  }
+});
+
+
+test('Happ source profiles take routing rules from the subscription and omit them when absent', () => {
+  const base = { id: 'src', name: 'Source node', link: link('source.example.com', '', 'Source node'),
+    origin: 'source', credential_mode: 'original', traffic_limit: 0 };
+  const profile = {
+    name: 'Provider', globalProxy: true, domainStrategy: 'IPIfNonMatch', routeOrder: ['proxy', 'block', 'direct'],
+    proxySites: ['domain:proxy.example'], proxyIp: ['203.0.113.0/24'],
+    blockSites: ['geosite:category-ads'], blockIp: [],
+    directSites: ['geosite:category-ru'], directIp: ['geoip:ru']
+  };
+  const routed = buildHappConfig({ ...base, routing_profile: profile });
+  assert.deepEqual(routed.routing, {
+    domainMatcher: 'hybrid',
+    domainStrategy: 'IPIfNonMatch',
+    rules: [
+      { domain: ['domain:proxy.example'], outboundTag: 'proxy' },
+      { ip: ['203.0.113.0/24'], outboundTag: 'proxy' },
+      { domain: ['geosite:category-ads'], outboundTag: 'block' },
+      { domain: ['geosite:category-ru'], outboundTag: 'direct' },
+      { ip: ['geoip:ru'], outboundTag: 'direct' }
+    ]
+  });
+  for (const server of [{ ...base, routing_profile: null }, base]) {
+    const config = buildHappConfig(server);
+    assert.equal(config.routing, undefined);
+    assert.equal('routing' in config, false);
+  }
+});
+
+test('Happ auto-select keeps subscription routing profiles and no-routing nodes separate', () => {
+  const make = (id, routing_profile) => ({ id, name: id, link: link(`${id}.example.com`, '', id),
+    origin: 'source', credential_mode: 'original', traffic_limit: 0, routing_profile });
+  const profile = {
+    name: 'Provider', globalProxy: true, domainStrategy: 'IPIfNonMatch', routeOrder: ['block', 'proxy', 'direct'],
+    proxySites: ['domain:proxy.example'], proxyIp: [], blockSites: ['geosite:category-ads'], blockIp: [],
+    directSites: ['geosite:category-ru'], directIp: []
+  };
+  const configs = buildHappSubscription([
+    make('a', profile), make('b', profile), make('c', null), make('d', null)
+  ]);
+  assert.deepEqual(configs.map(item => item.remarks), [
+    'Автовыбор (Provider)', 'Автовыбор (без маршрутизации)', 'a', 'b', 'c', 'd'
+  ]);
+  assert.deepEqual(configs[0].routing.rules, [
+    { domain: ['geosite:category-ads'], outboundTag: 'block' },
+    { domain: ['domain:proxy.example'], balancerTag: 'bal' },
+    { domain: ['geosite:category-ru'], outboundTag: 'direct' },
+    { network: 'tcp,udp', balancerTag: 'bal' }
+  ]);
+  assert.deepEqual(configs[1].routing.rules, [{ network: 'tcp,udp', balancerTag: 'bal' }]);
+  assert.deepEqual(configs[2].routing.rules[0], { domain: ['geosite:category-ads'], outboundTag: 'block' });
+  assert.equal(configs[4].routing, undefined);
+});
+
+
+test('custom manual routing settings apply to routed manual profiles and adapt to auto-select balancers', () => {
+  const routing = {
+    domainMatcher: 'hybrid',
+    domainStrategy: 'AsIs',
+    rules: [
+      { domain: ['domain:custom.example'], outboundTag: 'proxy' },
+      { domain: ['geosite:category-ads'], outboundTag: 'block' },
+      { outboundTag: 'direct' }
+    ]
+  };
+  const manual = id => ({ id, name: id, link: link(`${id}.example.com`, '', id), origin: 'manual',
+    credential_mode: 'original', traffic_limit: 0 });
+  assert.deepEqual(buildHappConfig(manual('a'), { routing }).routing, routing);
+  assert.equal(buildHappConfig({ ...manual('a'), routing_enabled: 0 }, { routing }).routing, undefined);
+
+  const auto = buildHappAutoConfig([manual('a'), manual('b')], 'Автовыбор', { mode: 'default' }, { routing });
+  assert.deepEqual(auto.routing.rules, [
+    { domain: ['domain:custom.example'], balancerTag: 'bal' },
+    { domain: ['geosite:category-ads'], outboundTag: 'block' },
+    { outboundTag: 'direct' }
+  ]);
+
+  const sourceProfile = {
+    name: 'Provider', globalProxy: true, domainStrategy: 'IPIfNonMatch', routeOrder: ['proxy', 'direct'],
+    proxySites: ['domain:provider.example'], proxyIp: [], blockSites: [], blockIp: [],
+    directSites: ['geosite:category-ru'], directIp: []
+  };
+  const source = { ...manual('s'), origin: 'source', routing_profile: sourceProfile };
+  assert.deepEqual(buildHappConfig(source, { routing }).routing.rules, [
+    { domain: ['domain:provider.example'], outboundTag: 'proxy' },
+    { domain: ['geosite:category-ru'], outboundTag: 'direct' }
+  ]);
 });

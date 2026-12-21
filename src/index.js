@@ -352,6 +352,11 @@ app.get('/admin', requireAuth, (req, res) => {
     });
 });
 
+function parseRoutingEnabled(value, fallback = 1) {
+    if (value === undefined) return fallback;
+    return ['1', 1, true, 'true', 'on'].includes(value) ? 1 : 0;
+}
+
 app.get('/admin/servers/new', requireAuth, (req, res) => {
     res.render('server-form', { server: null, error: null, appName: APP_NAME });
 });
@@ -359,6 +364,7 @@ app.get('/admin/servers/new', requireAuth, (req, res) => {
 app.post('/admin/servers', requireAuth, requireCsrf, (req, res) => {
     const { link, name } = req.body;
     const credentialMode = req.body.credential_mode === 'original' ? 'original' : 'user_override';
+    const routingEnabled = parseRoutingEnabled(req.body.routing_enabled, 1);
 
     if (!link || !link.trim()) {
         res.render('server-form', { server: req.body, error: req.t('Вставьте ссылку на сервер'), appName: APP_NAME });
@@ -371,9 +377,9 @@ app.post('/admin/servers', requireAuth, requireCsrf, (req, res) => {
         const id = generateShortId();
 
         dbRun(`
-            INSERT INTO servers (id, name, link, remark, is_active, credential_mode, created_at)
-            VALUES (?, ?, ?, ?, 1, ?, datetime('now'))
-        `, [id, serverName, serverData.link, serverName, credentialMode]);
+            INSERT INTO servers (id, name, link, remark, is_active, credential_mode, routing_enabled, created_at)
+            VALUES (?, ?, ?, ?, 1, ?, ?, datetime('now'))
+        `, [id, serverName, serverData.link, serverName, credentialMode, routingEnabled]);
 
         res.redirect('/admin');
     } catch (err) {
@@ -429,16 +435,17 @@ app.post('/admin/servers/:id', requireAuth, requireCsrf, (req, res) => {
         const newCredentialMode = req.body.credential_mode === undefined
             ? (server.credential_mode || 'user_override')
             : req.body.credential_mode === 'original' ? 'original' : 'user_override';
+        const newRoutingEnabled = parseRoutingEnabled(req.body.routing_enabled, server.routing_enabled === 0 ? 0 : 1);
 
-        dbRun(`UPDATE servers SET name = ?, link = ?, tag = ?, traffic_limit = ?, traffic_display = ?, credential_mode = ?, is_active = ? WHERE id = ?`,
-            [newName, updatedLink, newTag, newTrafficLimit, newTrafficDisplay, newCredentialMode, is_active ? 1 : 0, req.params.id]);
+        dbRun(`UPDATE servers SET name = ?, link = ?, tag = ?, traffic_limit = ?, traffic_display = ?, credential_mode = ?, routing_enabled = ?, is_active = ? WHERE id = ?`,
+            [newName, updatedLink, newTag, newTrafficLimit, newTrafficDisplay, newCredentialMode, newRoutingEnabled, is_active ? 1 : 0, req.params.id]);
 
         res.redirect('/admin');
     } catch (err) {
         const server = dbGet('SELECT * FROM servers WHERE id = ?', [req.params.id]);
         if (!server) return res.redirect('/admin');
         const info = extractHostPortFromLink(server.link);
-        const serverWithInfo = { ...server, ...info, name: name || server.name, link: link || server.link, tag: tag, traffic_limit: traffic_limit, traffic_display: traffic_display === 'remaining' ? 'remaining' : 'full', credential_mode: req.body.credential_mode === 'original' ? 'original' : server.credential_mode || 'user_override', is_active: is_active ? 1 : 0 };
+        const serverWithInfo = { ...server, ...info, name: name || server.name, link: link || server.link, tag: tag, traffic_limit: traffic_limit, traffic_display: traffic_display === 'remaining' ? 'remaining' : 'full', credential_mode: req.body.credential_mode === 'original' ? 'original' : server.credential_mode || 'user_override', routing_enabled: parseRoutingEnabled(req.body.routing_enabled, server.routing_enabled === 0 ? 0 : 1), is_active: is_active ? 1 : 0 };
         res.render('server-form', { server: serverWithInfo, error: req.t('Ошибка: ') + err.message, appName: APP_NAME });
     }
 });

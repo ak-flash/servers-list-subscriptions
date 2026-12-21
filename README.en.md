@@ -75,7 +75,7 @@ Settings in `.env`:
 | `SOURCE_CONFIRMATION_INTERVAL_SECONDS` | Minimum interval between independent observations | `60` |
 | `SOURCE_CONFIRMATIONS` | Observations required before accepting shrink | `2` |
 | `PROBE_HTTP_PROXY_MODE` | `extra`: regular probe plus an additional proxy probe; `only`: all probes use the proxy | `extra` |
-| `PROFILE_UPDATE_INTERVAL_HOURS` | Client profile update interval | `1` |
+| `PROFILE_UPDATE_INTERVAL_HOURS` | Happ profile auto-update interval, hours; `0` disables auto-update. The admin setting takes priority | `1` |
 
 Set `SESSION_SECRET` and a temporary `ADMIN_PASSWORD` before the first startup. The application requires a new password on first login. After creating the administrator, you can remove `ADMIN_PASSWORD` from `.env`. 3x-ui statistics are collected through its API after adding a panel in the admin interface. The complete set of settings and limits is listed in `.env.example` and the [documentation](docs/EXTERNAL_SUBSCRIPTIONS.md) (in Russian).
 
@@ -185,11 +185,11 @@ For Happ, a separate Xray JSON list endpoint with routing rules, DNS, and inboun
 http://your-domain.com/join/{user_id}/happ.json
 ```
 
-Each array item corresponds to one server from the subscription and contains its outbound with the original address, port, and credentials, plus the same `routing` block for ads, BitTorrent, Russian, and local resources.
+Each array item corresponds to one server from the subscription and contains its outbound with the original address, port, and credentials. Manual servers have a routing toggle in the server form: enabled servers receive the standard `routing` block for ads, BitTorrent, Russian, and local resources, while disabled servers receive none. Source nodes take routing from the subscription itself: a `routing: happ://routing/onadd/...` response header or a `happ://routing/...` line in the body (including Base64-encoded subscriptions). If no rules are present or `happ://routing/off` is returned, no `routing` block is added. Built-in rules for manual servers can be overridden in **Settings**: the “Happ routing rules (JSON)” field accepts an Xray routing object or an array of rules with `outboundTag: proxy|direct|block`; an empty field restores the built-in rules. In auto-select profiles, `proxy` rules are sent to the balancer automatically. The same page sets the Happ auto-update interval: `0` disables auto-update, `1–730` sets it in hours; the value is sent in the `profile-update-interval` header and in the Base64 subscription.
 
-The first items are two shared auto-select profiles:
+The first items are auto-select profiles grouped by routing policy:
 
-- **Автовыбор** — combines all ordinary nodes; Happ picks the fastest one via `leastPing` (Xray `burstObservatory` + balancer).
+- **Автовыбор** — combines ordinary nodes with the same routing policy; Happ picks the fastest one via `leastPing` (Xray `burstObservatory` + balancer). When several policies are present, the name is qualified, for example `Автовыбор (без маршрутизации)` or the source routing profile name.
 - **Автовыбор LTE** — the same for LTE / base-station / white-list nodes. When the source reports remaining traffic, it is appended to the profile name: `Автовыбор LTE | Осталось: 78.9 GB`.
 
 A profile is added only when its group has at least two nodes. Remaining traffic and expiry from the source `subscription-userinfo` are also reflected in LTE node names and the subscription `expire` header.

@@ -39,6 +39,18 @@
           <p class="mt-1 text-xs text-gray-500"><%= t('История успешных и неуспешных проверок, задержки и стабильности источников.') %></p>
         </div>
         <div>
+          <label class="block text-sm font-medium mb-1" for="happUpdateIntervalHours"><%= t('Интервал автообновления Happ, часов') %></label>
+          <input id="happUpdateIntervalHours" name="happUpdateIntervalHours" type="number" min="0" max="730" step="1" value="<%= happUpdateIntervalHours %>" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+          <p class="mt-1 text-xs text-gray-500"><%= t('0 — отключить автообновление, 1–730 — интервал в часах. Значение передаётся в заголовке profile-update-interval и в Base64-подписке.') %></p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1" for="happRouting"><%= t('Правила маршрутизации Happ (JSON)') %></label>
+          <textarea id="happRouting" name="happRouting" rows="16" spellcheck="false" aria-describedby="happRoutingHelp" class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"><%= happRouting %></textarea>
+          <p id="happRoutingHelp" class="mt-1 text-xs text-gray-500"><%= t('Объект Xray routing или массив правил. Укажите outboundTag: proxy, direct или block. В профилях «Автовыбор» правило proxy автоматически направляется в balancer. Пустое поле возвращает встроенные правила.') %></p>
+          <button type="button" id="resetHappRoutingBtn" class="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><%= t('Вставить встроенные правила') %></button>
+          <% if (typeof happRoutingCustomized !== 'undefined' && happRoutingCustomized) { %><span class="ml-2 text-xs text-blue-700"><%= t('Используются сохранённые правила') %></span><% } %>
+        </div>
+        <div>
           <label class="block text-sm font-medium mb-1" for="probeConcurrency"><%= t('Параллельные VPN-проверки') %></label>
           <input id="probeConcurrency" name="probeConcurrency" type="number" min="1" max="64" step="1" value="<%= probeConcurrency %>" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
           <p class="mt-1 text-xs text-gray-500"><%= t('Количество узлов, проверяемых одновременно.') %></p>
@@ -102,6 +114,10 @@
         out.className = 'mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700';
         out.textContent = error.message;
       }
+    });
+    const defaultRoutingText = <%- JSON.stringify(defaultHappRouting).replace(/</g, '\\u003c') %>;
+    document.getElementById('resetHappRoutingBtn').addEventListener('click', () => {
+      document.getElementById('happRouting').value = JSON.stringify(JSON.parse(defaultRoutingText), null, 2);
     });
   </script>
 </body>

@@ -1,6 +1,8 @@
 const express = require('express');
 const { requireCsrf } = require('../middleware/csrf');
 const proxySettings = require('../services/proxySettings');
+const happRoutingSettings = require('../services/happRoutingSettings');
+const { happRouting } = require('../utils/happConfig');
 const { requestThroughHttpProxy } = require('../services/vpnChecker');
 
 module.exports = function createAdminRoutes({ requireAuth, dbGet, dbAll, dbRun, appName, scheduler, refreshProxyConfig, csrfToken }) {
@@ -29,6 +31,15 @@ module.exports = function createAdminRoutes({ requireAuth, dbGet, dbAll, dbRun, 
       currentProfile: config.profileVersion, eligible: healthy };
   }
 
+  function happRoutingView(stored, input) {
+    const value = input === undefined ? (stored || happRouting(false)) : input;
+    return {
+      happRouting: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+      defaultHappRouting: JSON.stringify(happRouting(false), null, 2),
+      happRoutingCustomized: Boolean(stored)
+    };
+  }
+
   router.get('/admin/settings', requireAuth, (req, res) => {
       const config = scheduler.config;
       const budget = require('../utils/probeBudget').probeBudget(config);
@@ -44,9 +55,11 @@ module.exports = function createAdminRoutes({ requireAuth, dbGet, dbAll, dbRun, 
         syncConcurrency: settings.syncConcurrency ?? config.syncConcurrency,
         maxQueued: settings.maxQueued ?? config.maxQueued,
         historyDays: config.historyDays,
+        happUpdateIntervalHours: settings.happUpdateIntervalHours ?? config.profileUpdateHours,
         probeBudget: require('../utils/probeBudget').probeBudget(config),
          deadlineMode: config.deadlineMode,
          runner: scheduler.checker.status, proxyStats: proxyStats({ ...config, httpProxy: proxy, httpProxyMode: mode }),
+        ...happRoutingView(happRoutingSettings.loadHappRoutingSetting()),
         error: null, success: req.query.saved === '1', recheckJobs: null
       });
   });
@@ -55,9 +68,11 @@ module.exports = function createAdminRoutes({ requireAuth, dbGet, dbAll, dbRun, 
     const previousState = dbAll('SELECT key, value FROM app_state');
     try {
       const { proxyUrl, proxyMode, checkIntervalSeconds, readyTimeoutSeconds, attemptTimeoutSeconds, sourceTimeoutSeconds,
-        probeConcurrency, syncConcurrency, maxQueued, historyDays } = req.body;
+        probeConcurrency, syncConcurrency, maxQueued, historyDays, happUpdateIntervalHours } = req.body;
+      const routing = happRoutingSettings.parseHappRoutingSetting(req.body.happRouting);
       const candidate = proxySettings.saveSettings({ proxyUrl, mode: proxyMode, checkIntervalSeconds,
-        readyTimeoutSeconds, attemptTimeoutSeconds, sourceTimeoutSeconds, probeConcurrency, syncConcurrency, maxQueued, historyDays }, scheduler.config);
+        readyTimeoutSeconds, attemptTimeoutSeconds, sourceTimeoutSeconds, probeConcurrency, syncConcurrency, maxQueued, historyDays,
+        happUpdateIntervalHours, happRouting: routing }, scheduler.config);
       // Refresh before reporting success; candidate validation already happened before durable writes.
       try {
         refreshProxyConfig(candidate);
@@ -82,9 +97,11 @@ module.exports = function createAdminRoutes({ requireAuth, dbGet, dbAll, dbRun, 
         syncConcurrency: config.syncConcurrency,
         maxQueued: config.maxQueued,
         historyDays: config.historyDays,
+        happUpdateIntervalHours: req.body.happUpdateIntervalHours ?? settings.happUpdateIntervalHours ?? config.profileUpdateHours,
         probeBudget: require('../utils/probeBudget').probeBudget(config),
          deadlineMode: config.deadlineMode,
          runner: scheduler.checker.status, proxyStats: proxyStats({ ...config, httpProxy: proxy, httpProxyMode: mode }),
+        ...happRoutingView(happRoutingSettings.loadHappRoutingSetting(), req.body.happRouting),
         error: error.message, success: false, recheckJobs: null
       });
     }
@@ -107,9 +124,11 @@ module.exports = function createAdminRoutes({ requireAuth, dbGet, dbAll, dbRun, 
       syncConcurrency: settings.syncConcurrency ?? config.syncConcurrency,
       maxQueued: settings.maxQueued ?? config.maxQueued,
       historyDays: config.historyDays,
+      happUpdateIntervalHours: settings.happUpdateIntervalHours ?? config.profileUpdateHours,
         probeBudget: require('../utils/probeBudget').probeBudget(config),
          deadlineMode: config.deadlineMode,
          runner: scheduler.checker.status, proxyStats: proxyStats({ ...config, httpProxy: proxy, httpProxyMode: mode }),
+      ...happRoutingView(happRoutingSettings.loadHappRoutingSetting()),
       error: null, success: false, recheckJobs: jobs.length
     });
   });

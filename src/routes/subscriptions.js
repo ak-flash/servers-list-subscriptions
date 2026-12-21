@@ -3,6 +3,7 @@ const QRCode = require('qrcode');
 const { resolveUserSubscription } = require('../services/subscriptionResolver');
 const { buildFullSubscription, publicServer } = require('../utils/linkBuilder');
 const { buildHappSubscription } = require('../utils/happConfig');
+const { loadHappRoutingSetting } = require('../services/happRoutingSettings');
 const { getUserTraffic } = require('../db/database');
 const { formatTraffic, formatTrafficRatio } = require('../utils/traffic');
 const { RateLimiter } = require('../utils/rateLimiter');
@@ -102,7 +103,7 @@ module.exports = function subscriptionRoutes({ config, getConfig, recordRequest 
   function sendHappJson(req, res) {
     const result = res.locals.subscription;
     recordRequest(result.user.id, req);
-    const configs = buildHappSubscription(result.servers);
+    const configs = buildHappSubscription(result.servers, { routing: loadHappRoutingSetting() });
     if (!configs.length) return res.status(404).send((req.t || (value => value))('Нет доступных серверов для этого пользователя'));
     const content = profile(result);
     res.set('profile-title', `base64:${Buffer.from('Подписка ' + result.user.username).toString('base64')}`);

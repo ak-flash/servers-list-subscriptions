@@ -2,6 +2,7 @@ const { parseSubscriptionNode } = require('./subscriptionParser');
 const { buildXrayConfig } = require('./xrayConfigBuilder');
 const { effectiveLink, extractNameFromLink } = require('./linkBuilder');
 const { isSpecialNodeName } = require('./specialNodes');
+const { happProfileRouting, manualProfileRouting, normalizeHappRoutingProfile, routingProfileKey } = require('./happRouting');
 
 const AUTO_SELECT_REMARK = 'Автовыбор';
 const AUTO_SELECT_LTE_REMARK = 'Автовыбор LTE';
@@ -139,13 +140,37 @@ function buildHappOutbound(server) {
   return { outbound, name: extractNameFromLink(link) || server.name };
 }
 
-function buildHappConfig(server) {
+function routingEnabled(server) {
+  return !(server && (server.routing_enabled === 0 || server.routing_enabled === '0' || server.routing_enabled === false));
+}
+
+// Manual servers use the admin routing toggle (built-in split routing or no
+// routing). Source nodes instead use the routing profile delivered by their
+// subscription; absent routing rules stay absent.
+function routingPolicy(server) {
+  if (server && Object.prototype.hasOwnProperty.call(server, 'routing_profile')) {
+    const profile = server.routing_profile ? normalizeHappRoutingProfile(server.routing_profile) : null;
+    if (profile) return { key: `profile:${routingProfileKey(profile)}`, mode: 'profile', profile };
+    return { key: 'none', mode: 'none' };
+  }
+  if (server && server.origin === 'source') return { key: 'none', mode: 'none' };
+  return routingEnabled(server) ? { key: 'default', mode: 'default' } : { key: 'none', mode: 'none' };
+}
+
+function routingForPolicy(policy, { useBalancer = false, routing = null } = {}) {
+  if (policy.mode === 'profile') return happProfileRouting(policy.profile, { useBalancer });
+  if (policy.mode === 'default') {
+    return routing ? manualProfileRouting(routing, { useBalancer }) : happRouting(useBalancer);
+  }
+  return null;
+}
+
+function buildHappConfig(server, { routing = null } = {}) {
   const proxy = buildHappOutbound(server);
   if (!proxy) return null;
-  return {
+  const config = {
     log: { loglevel: 'warning' },
     dns: happDns(),
-    routing: happRouting(),
     inbounds: happInbounds(),
     outbounds: [
       proxy.outbound,
@@ -154,6 +179,12 @@ function buildHappConfig(server) {
     ],
     remarks: proxy.name
   };
+  // "Without routing" or a source subscription without routing rules: no
+  // split-routing rules or direct/block outbounds are referenced, so all
+  // traffic including DNS goes through the proxy outbound.
+  const routingConfig = routingForPolicy(routingPolicy(server), { routing });
+  if (routingConfig) config.routing = routingConfig;
+  return config;
 }
 
 function autoSelectTrafficLabel(servers) {
@@ -168,23 +199,34 @@ function autoSelectRemark(base, servers) {
 
 // One JSON profile with all outbounds and a leastPing balancer, so Happ shows
 // a single "Автовыбор" entry instead of asking the user to pick a node.
-function buildHappAutoConfig(servers, remarks) {
+function buildHappAutoConfig(servers, remarks, policy, { routing = null } = {}) {
   if (!Array.isArray(servers) || servers.length < 2) return null;
   const proxies = servers.map(buildHappOutbound).filter(Boolean);
   if (proxies.length < 2) return null;
   const outbounds = proxies.map((proxy, index) => ({ ...proxy.outbound, tag: `proxy-${index}` }));
+  const balancers = [{
+    tag: 'bal',
+    selector: outbounds.map(outbound => outbound.tag),
+    strategy: { type: 'leastPing' },
+    fallbackTag: outbounds[0].tag
+  }];
+  if (typeof policy === 'boolean') policy = policy ? { mode: 'default' } : { mode: 'none' };
+  if (!policy || !policy.mode) policy = servers.every(routingEnabled) ? { mode: 'default' } : { mode: 'none' };
+  // A balancer needs an explicit catch-all rule. Without routing rules only
+  // that rule is kept so the leastPing choice still works; with routing the
+  // selected ruleset (built-in or delivered by the source) is emitted.
+  let routingConfig;
+  if (policy.mode === 'none') routingConfig = { balancers, rules: [{ network: 'tcp,udp', balancerTag: 'bal' }] };
+  else {
+    const base = policy.mode === 'profile'
+      ? (happProfileRouting(policy.profile, { useBalancer: true }) || { rules: [] })
+      : routing ? manualProfileRouting(routing, { useBalancer: true }) : happRouting(true);
+    routingConfig = { ...base, balancers };
+  }
   return {
     log: { loglevel: 'warning' },
     dns: happDns(),
-    routing: {
-      ...happRouting(true),
-      balancers: [{
-        tag: 'bal',
-        selector: outbounds.map(outbound => outbound.tag),
-        strategy: { type: 'leastPing' },
-        fallbackTag: outbounds[0].tag
-      }]
-    },
+    routing: routingConfig,
     inbounds: happInbounds(),
     outbounds: [
       ...outbounds,
@@ -196,22 +238,43 @@ function buildHappAutoConfig(servers, remarks) {
   };
 }
 
-function buildHappConfigs(servers) {
-  return servers.map(buildHappConfig).filter(Boolean);
+function buildHappConfigs(servers, options = {}) {
+  return servers.map(server => buildHappConfig(server, options)).filter(Boolean);
+}
+
+function autoGroupRemark(base, policy, multiple) {
+  if (!multiple) return base;
+  if (policy.mode === 'none') return `${base} (без маршрутизации)`;
+  if (policy.mode === 'profile') return `${base} (${policy.profile.name || 'маршрутизация'})`;
+  return base;
+}
+
+function autoSelectConfigs(servers, baseRemark, options = {}) {
+  const groups = new Map();
+  for (const server of servers) {
+    const policy = routingPolicy(server);
+    if (!groups.has(policy.key)) groups.set(policy.key, { policy, servers: [] });
+    groups.get(policy.key).servers.push(server);
+  }
+  const multiple = groups.size > 1;
+  return [...groups.values()].map(group => buildHappAutoConfig(group.servers,
+    autoSelectRemark(autoGroupRemark(baseRemark, group.policy, multiple), group.servers), group.policy, options));
 }
 
 // Auto-selection profiles go first, matching the layout users know from other
 // providers. Ordinary and LTE / base-station nodes are balanced separately so
-// a slow LTE node never wins the common "Автовыбор" profile.
-function buildHappSubscription(servers) {
+// a slow LTE node never wins the common "Автовыбор" profile. Servers with
+// different routing policies are balanced separately so a profile never
+// applies routing rules to a server configured without them.
+function buildHappSubscription(servers, options = {}) {
   const special = server => Boolean(server.special) || isSpecialNodeName(server.name);
   const ordinaryServers = servers.filter(server => !special(server));
   const specialServers = servers.filter(special);
   return [
-    buildHappAutoConfig(ordinaryServers, autoSelectRemark(AUTO_SELECT_REMARK, ordinaryServers)),
-    buildHappAutoConfig(specialServers, autoSelectRemark(AUTO_SELECT_LTE_REMARK, specialServers)),
-    ...buildHappConfigs(servers)
+    ...autoSelectConfigs(ordinaryServers, AUTO_SELECT_REMARK, options),
+    ...autoSelectConfigs(specialServers, AUTO_SELECT_LTE_REMARK, options),
+    ...buildHappConfigs(servers, options)
   ].filter(Boolean);
 }
 
-module.exports = { buildHappConfig, buildHappConfigs, buildHappAutoConfig, buildHappSubscription, happDns, happRouting, happInbounds, AUTO_SELECT_REMARK, AUTO_SELECT_LTE_REMARK };
+module.exports = { buildHappConfig, buildHappConfigs, buildHappAutoConfig, buildHappSubscription, happDns, happRouting, happInbounds, routingEnabled, routingPolicy, AUTO_SELECT_REMARK, AUTO_SELECT_LTE_REMARK };

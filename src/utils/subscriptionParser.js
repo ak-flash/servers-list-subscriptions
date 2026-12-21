@@ -2,6 +2,7 @@ const { TextDecoder } = require('util');
 const { parseVless, parseHysteria2, parseVmess, parseTrojan, fingerprint } = require('./protocolParsers');
 const { SubscriptionError, safeError } = require('./subscriptionErrors');
 const { parseTrafficNotice, parseTrafficNoticeDetails } = require('./traffic');
+const { parseHappRoutingDirective, parseHappRoutingHeader, isHappRoutingLine } = require('./happRouting');
 
 function decodeBase64Strict(text) {
   const compact = text.replace(/\s/g, '');
@@ -42,7 +43,7 @@ function parseSubscriptionNode(rawLink) {
   }
 }
 
-function parseSubscription(body, { maxNodes = 1000 } = {}) {
+function parseSubscription(body, { maxNodes = 1000, headers } = {}) {
   let text;
   try {
     text = Buffer.isBuffer(body) ? new TextDecoder('utf-8', { fatal: true }).decode(body) : String(body);
@@ -64,7 +65,21 @@ function parseSubscription(body, { maxNodes = 1000 } = {}) {
     format = 'base64';
   }
   if (/^\s*</.test(text)) throw new SubscriptionError('unsupported_format');
-  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  // Happ routing profiles travel as `happ://routing/...` deeplinks either in
+  // the subscription body or in the `routing` response header. They are
+  // metadata, not node records, and belong to the whole subscription.
+  let routing = null;
+  const lines = [];
+  for (const line of text.split(/\r?\n/).map(item => item.trim()).filter(line => line && !line.startsWith('#'))) {
+    if (isHappRoutingLine(line)) {
+      const directive = parseHappRoutingDirective(line);
+      if (directive && directive.action !== 'invalid') routing = directive.action === 'off' ? null : directive.profile;
+      continue;
+    }
+    lines.push(line);
+  }
+  const headerRouting = parseHappRoutingHeader(headers);
+  if (headerRouting !== undefined) routing = headerRouting;
   // Subscription providers often include human-readable metadata lines between
   // URI records (for example Telegram/contact notices). They are not node
   // records and must not turn an otherwise complete snapshot into a partial
@@ -139,7 +154,7 @@ function parseSubscription(body, { maxNodes = 1000 } = {}) {
   // partial. Empty/HTML/undecodable documents are rejected above.
   if (!parsedNodes && report.invalid > 0) throw new SubscriptionError('unsupported_format');
   const complete = !report.invalid;
-  return { nodes: [...nodes.values()], metadata, report, complete, parseComplete: complete, acceptance: complete ? 'accepted' : 'partial', maxNodes };
+  return { nodes: [...nodes.values()], metadata, routing, report, complete, parseComplete: complete, acceptance: complete ? 'accepted' : 'partial', maxNodes };
 }
 
 module.exports = { parseSubscription, parseSubscriptionNode, decodeBase64Strict };

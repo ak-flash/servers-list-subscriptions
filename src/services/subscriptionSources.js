@@ -59,7 +59,7 @@ function clearSourceTemporaryData(id) {
   db.run('DELETE FROM subscription_nodes WHERE source_id = ?', [id]);
   db.run(`UPDATE subscription_sources SET etag = NULL, last_modified = NULL,
     last_attempt_at = NULL, last_success_at = NULL, metadata_json = NULL,
-    report_json = NULL, candidate_json = NULL, last_error = NULL,
+    routing_json = NULL, report_json = NULL, candidate_json = NULL, last_error = NULL,
     sync_status = 'pending', failure_count = 0, next_sync_at = 0 WHERE id = ?`, [id]);
 }
 
@@ -95,7 +95,7 @@ function updateSource(id, input, config, now = Date.now()) {
       clearSourceTemporaryData(id);
     } else if (reset) {
       db.run(`UPDATE subscription_sources SET etag = NULL, last_modified = NULL, last_success_at = NULL,
-        metadata_json = NULL, report_json = NULL, candidate_json = NULL, last_error = NULL, sync_status = 'pending', failure_count = 0 WHERE id = ?`, [id]);
+        metadata_json = NULL, routing_json = NULL, report_json = NULL, candidate_json = NULL, last_error = NULL, sync_status = 'pending', failure_count = 0 WHERE id = ?`, [id]);
       // URL and Authorization can select a different account/catalog: hide the
       // old representation immediately. User-Agent is treated identically to
       // avoid serving a catalog parsed under another representation.
@@ -257,11 +257,12 @@ function applySnapshot(source, snapshot, headers = {}, now = Date.now()) {
     // The source catalog is a current snapshot, not an archive. Partial parses
     // are still applied as received; this prevents stale nodes from accumulating.
     db.run(`UPDATE subscription_sources SET sync_status = ?, last_success_at = ?, last_error = ?, failure_count = 0,
-      next_sync_at = ?, etag = ?, last_modified = ?, metadata_json = ?, report_json = ? WHERE id = ?`,
+      next_sync_at = ?, etag = ?, last_modified = ?, metadata_json = ?, routing_json = ?, report_json = ? WHERE id = ?`,
     [snapshot.complete ? 'success' : 'partial', snapshot.complete ? now : current.last_success_at,
       snapshot.complete ? null : 'Часть записей не разобрана. Отсутствующие узлы сохранены.', now + current.sync_interval_seconds * 1000,
       snapshot.complete ? headers.etag || null : null, snapshot.complete ? headers['last-modified'] || null : null,
-      sourceMetadata(headers, snapshot.metadata, now), JSON.stringify(report), source.id]);
+      sourceMetadata(headers, snapshot.metadata, now), snapshot.routing ? JSON.stringify(snapshot.routing) : null,
+      JSON.stringify(report), source.id]);
     return report;
   });
 }
@@ -300,7 +301,7 @@ async function syncSource(id, config, { signal, download = downloadSource, now =
         failure_count = 0, next_sync_at = ? WHERE id = ?`, [now(), now() + source.sync_interval_seconds * 1000, id]);
       return { unchanged: true };
     }
-    const parsed = parseSubscription(response.body, config);
+    const parsed = parseSubscription(response.body, { ...config, headers: response.headers });
     if (!parsed.complete) {
       db.run('UPDATE subscription_sources SET etag = NULL, last_modified = NULL WHERE id = ?', [id]);
     }

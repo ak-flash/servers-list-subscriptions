@@ -214,7 +214,12 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.equal(Buffer.from(announce.slice(7), 'base64').toString('utf8'), '🟢 Остаток трафика: 78.9/80 GB');
   const happ = await happResponse.json();
   assert.ok(Array.isArray(happ));
-  assert.ok(happ.every(item => item.routing && item.routing.rules.length >= 5 && item.dns && item.inbounds.length === 3));
+  assert.ok(happ.every(item => item.dns && item.inbounds.length === 3));
+  assert.ok(happ.filter(item => ['Manual server', 'Original server', 'HY2 server', 'Автовыбор'].includes(item.remarks))
+    .every(item => item.routing && item.routing.rules.length >= 5));
+  const sourceProfiles = happ.filter(item => item.remarks.startsWith('Test source - '));
+  assert.equal(sourceProfiles.length, 2);
+  assert.ok(sourceProfiles.every(item => item.routing === undefined));
   const happAuto = happ.find(item => item.remarks === 'Автовыбор');
   assert.ok(happAuto);
   assert.equal(happAuto.routing.balancers[0].strategy.type, 'leastPing');
