@@ -401,8 +401,11 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
 
     <div id="links-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="links-modal-title">
         <div class="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4" style="max-height: 90vh; overflow-y: auto;">
-            <div class="flex justify-between items-center mb-4">
-                <h3 id="links-modal-title" class="text-lg font-semibold"><%= t('Ссылки подписки') %></h3>
+            <div class="flex justify-between items-start gap-3 mb-4">
+                <div>
+                    <h3 id="links-modal-title" class="text-lg font-semibold"><%= t('Ссылки подписки') %></h3>
+                    <p class="mt-1 text-sm text-slate-600"><%= t('Пользователь') %>: <span id="links-modal-username" class="font-semibold text-slate-900"></span></p>
+                </div>
                 <button type="button" data-close-links-modal class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-2xl leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" aria-label="<%= t('Закрыть') %>" title="<%= t('Закрыть') %>">&times;</button>
             </div>
             <div class="space-y-4">
@@ -461,7 +464,7 @@ class="inline-flex whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-
                 const response = await fetch('/join/' + encodeURIComponent(userId) + '/qr-img');
                 if (!response.ok) throw new Error('Failed to load links');
                 const data = await response.json();
-                document.getElementById('links-modal-title').textContent = '<%= t('Ссылки подписки - {username}') %>'.replace('{username}', data.username || username);
+                document.getElementById('links-modal-username').textContent = data.username || username || '';
                 document.getElementById('subscription-link').value = data.subscriptionUrl;
                 document.getElementById('subscription-qr').src = data.qrCode;
                 document.getElementById('happ-link').value = data.happUrl;

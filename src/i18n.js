@@ -145,7 +145,6 @@ const dictionaries = {
     'Открыть подписку': 'Open subscription',
     'Открыть Happ JSON': 'Open Happ JSON',
     'Ссылки подписки': 'Subscription links',
-    'Ссылки подписки - {username}': 'Subscription links - {username}',
     'Обычная подписка': 'Standard subscription',
     'С маршрутизацией (Happ)': 'With routing (Happ)',
     'QR-код обычной подписки': 'Standard subscription QR code',
