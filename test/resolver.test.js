@@ -168,6 +168,12 @@ test('resolver: original credentials, manual overrides, dedupe/refill, priority,
   db.run("INSERT INTO servers (id, name, link) VALUES ('manual', 'Manual', ?)", [link('a.example.com')]);
   assert.doesNotThrow(() => saveAssignments('u', { servers: ['manual'], uuids: { manual: 'custom-credential' }, sources: [first.id], source_limits: { [first.id]: '2' } }));
   assert.ok(resolveUserSubscription('u', now, settings).servers[0].link.includes('custom-credential'));
+  db.run("INSERT INTO servers (id, name, link, credential_mode) VALUES ('manual-original', 'Manual Original', ?, 'original')", [link('orig.example.com')]);
+  saveAssignments('u', { servers: ['manual-original'], uuids: { 'manual-original': 'must-not-replace' }, sources: [first.id], source_limits: { [first.id]: '2' } });
+  const originalManual = resolveUserSubscription('u', now, settings).servers[0];
+  assert.equal(originalManual.credential_mode, 'original');
+  assert.equal(new URL(originalManual.link).username, UUID);
+  assert.ok(!originalManual.link.includes('must-not-replace'));
   saveAssignments('u', { servers: ['manual'], uuids: { manual: UUID }, sources: [first.id], source_limits: { [first.id]: '2' } });
   const combined = resolveUserSubscription('u', now, settings);
   assert.equal(combined.servers.length, 3);

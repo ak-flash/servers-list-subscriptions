@@ -35,10 +35,15 @@ function saveAssignments(userId, input, options = {}) {
   const manual = serverIds.map(id => {
     const server = db.get('SELECT * FROM servers WHERE id = ? AND is_active = 1', [id]);
     if (!server) throw new SubscriptionError('validation', 'Один из выбранных серверов не найден или отключён. Обновите страницу.');
+    const existingUuid = existing.get(id);
+    // Servers in original mode always issue the link's own credential, so a
+    // per-user UUID is kept only as a dormant value for a possible mode switch.
+    if (server.credential_mode === 'original') {
+      return { id, uuid: existingUuid || crypto.randomUUID() };
+    }
     const requested = submittedUuids[id];
     if (requested !== undefined && typeof requested !== 'string') throw new SubscriptionError('validation', 'Проверьте UUID сервера.');
     const entered = typeof requested === 'string' ? requested.trim() : '';
-    const existingUuid = existing.get(id);
     const uuid = entered || existingUuid || crypto.randomUUID();
     if (uuid.length > 256 || /[\r\n\u0000]/.test(uuid) || /[@\s]/.test(uuid)) {
       throw new SubscriptionError('validation', 'Укажите credential без пробелов и символов @.');

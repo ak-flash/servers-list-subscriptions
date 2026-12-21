@@ -358,6 +358,7 @@ app.get('/admin/servers/new', requireAuth, (req, res) => {
 
 app.post('/admin/servers', requireAuth, requireCsrf, (req, res) => {
     const { link, name } = req.body;
+    const credentialMode = req.body.credential_mode === 'original' ? 'original' : 'user_override';
 
     if (!link || !link.trim()) {
         res.render('server-form', { server: req.body, error: req.t('Вставьте ссылку на сервер'), appName: APP_NAME });
@@ -370,9 +371,9 @@ app.post('/admin/servers', requireAuth, requireCsrf, (req, res) => {
         const id = generateShortId();
 
         dbRun(`
-            INSERT INTO servers (id, name, link, remark, is_active, created_at)
-            VALUES (?, ?, ?, ?, 1, datetime('now'))
-        `, [id, serverName, serverData.link, serverName]);
+            INSERT INTO servers (id, name, link, remark, is_active, credential_mode, created_at)
+            VALUES (?, ?, ?, ?, 1, ?, datetime('now'))
+        `, [id, serverName, serverData.link, serverName, credentialMode]);
 
         res.redirect('/admin');
     } catch (err) {
@@ -400,16 +401,19 @@ app.post('/admin/servers/:id', requireAuth, requireCsrf, (req, res) => {
         const newTag = tag && tag.trim() ? tag.trim() : null;
         const newTrafficLimit = parseInt(traffic_limit) || 0;
         const newTrafficDisplay = traffic_display === 'remaining' ? 'remaining' : 'full';
+        const newCredentialMode = req.body.credential_mode === undefined
+            ? (server.credential_mode || 'user_override')
+            : req.body.credential_mode === 'original' ? 'original' : 'user_override';
 
-        dbRun(`UPDATE servers SET name = ?, link = ?, tag = ?, traffic_limit = ?, traffic_display = ?, is_active = ? WHERE id = ?`,
-            [newName, updatedLink, newTag, newTrafficLimit, newTrafficDisplay, is_active ? 1 : 0, req.params.id]);
+        dbRun(`UPDATE servers SET name = ?, link = ?, tag = ?, traffic_limit = ?, traffic_display = ?, credential_mode = ?, is_active = ? WHERE id = ?`,
+            [newName, updatedLink, newTag, newTrafficLimit, newTrafficDisplay, newCredentialMode, is_active ? 1 : 0, req.params.id]);
 
         res.redirect('/admin');
     } catch (err) {
         const server = dbGet('SELECT * FROM servers WHERE id = ?', [req.params.id]);
         if (!server) return res.redirect('/admin');
         const info = extractHostPortFromLink(server.link);
-        const serverWithInfo = { ...server, ...info, name: name || server.name, link: link || server.link, tag: tag, traffic_limit: traffic_limit, traffic_display: traffic_display === 'remaining' ? 'remaining' : 'full', is_active: is_active ? 1 : 0 };
+        const serverWithInfo = { ...server, ...info, name: name || server.name, link: link || server.link, tag: tag, traffic_limit: traffic_limit, traffic_display: traffic_display === 'remaining' ? 'remaining' : 'full', credential_mode: req.body.credential_mode === 'original' ? 'original' : server.credential_mode || 'user_override', is_active: is_active ? 1 : 0 };
         res.render('server-form', { server: serverWithInfo, error: req.t('Ошибка: ') + err.message, appName: APP_NAME });
     }
 });

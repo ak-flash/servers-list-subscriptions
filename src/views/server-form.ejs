@@ -62,6 +62,16 @@
                 </div>
                 <% } %>
 
+                <% const credentialMode = server && server.credential_mode === 'user_override' ? 'user_override' : 'original'; %>
+                <div class="mb-4">
+                    <label class="mb-2 block text-sm font-semibold text-slate-700" for="credential-mode"><%= t('Режим UUID') %></label>
+                    <select id="credential-mode" name="credential_mode" class="w-full rounded-lg border border-slate-300 px-4 py-3 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                        <option value="original" <%= credentialMode === 'original' ? 'selected' : '' %>><%= t('UUID из ссылки — не изменять') %></option>
+                        <option value="user_override" <%= credentialMode === 'user_override' ? 'selected' : '' %>><%= t('Уникальный UUID для каждого пользователя') %></option>
+                    </select>
+                    <p class="mt-2 text-xs text-slate-500"><%= t('В режиме «UUID из ссылки» credential не заменяется и одинаков для всех пользователей. В режиме подмены каждому пользователю выдаётся его UUID.') %></p>
+                </div>
+
                 <% if (server) { %>
                 <section class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
                     <h3 class="font-semibold text-slate-800"><%= t('Доступ пользователям') %></h3>

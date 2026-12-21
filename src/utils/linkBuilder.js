@@ -118,7 +118,8 @@ function parseLinkAndExtractName(link) {
 
 function effectiveLink(server) {
     if (!server.link) return '';
-    if (server.credential_mode === 'original') {
+    const credentialMode = server.credential_mode || 'user_override';
+    if (credentialMode === 'original' && server.origin !== 'manual') {
         // Внешние узлы подписки: фрагмент-имя заменяется на «<Источник> - <узел>»,
         // credentials и конфиг не затрагиваются.
         if (server.origin === 'source' && server.name) return updateLinkRemark(server.link, server.name);
@@ -133,7 +134,6 @@ function effectiveLink(server) {
             : `${server.name} | ${remainingGB.toFixed(1)}/${server.traffic_limit} GB`;
     }
     let link = updateLinkRemark(server.link, remark);
-    const credentialMode = server.credential_mode || 'user_override';
     if (credentialMode === 'user_override' && server.user_server_uuid) link = replaceUuidInLink(link, server.user_server_uuid);
     return link;
 }

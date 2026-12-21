@@ -102,6 +102,18 @@ test('manual UUID overrides still apply without leaking into original source cre
   assert.equal(new URL(effectiveLink(manual)).username, original.user_server_uuid);
 });
 
+test('manual original mode keeps the link UUID and still renames the remark', () => {
+  const raw = uriLinks[0];
+  const original = sourceServer(raw);
+  const manual = { ...original, name: 'My server', origin: 'manual', credential_mode: 'original', traffic_limit: 0,
+    user_server_uuid: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' };
+  const output = effectiveLink(manual);
+  assert.equal(new URL(output).username, UUID.toUpperCase());
+  assert.equal(decodeURIComponent(new URL(output).hash.slice(1)), 'My server');
+  const limited = { ...manual, traffic_limit: 10, total_traffic: 4 * 1024 ** 3 };
+  assert.equal(decodeURIComponent(new URL(effectiveLink(limited)).hash.slice(1)), 'My server | 6.0/10 GB');
+});
+
 test('traffic remark shows remaining over the total limit or remaining only', () => {
   const base = { ...sourceServer(uriLinks[0]), name: 'Node', origin: 'manual', credential_mode: 'user_override',
     traffic_limit: 10, total_traffic: 4 * 1024 ** 3 };
