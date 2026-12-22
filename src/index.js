@@ -511,31 +511,61 @@ app.post('/admin/users/:id/delete', requireAuth, requireCsrf, (req, res) => {
     res.redirect('/admin');
 });
 
-async function checkManualServer(server) {
+const MANUAL_CHECK_ALL_TIMEOUT_MS = 10000;
+
+async function checkManualServer(server, t = value => value, { timeoutMs } = {}) {
     try {
         const parsed = parseSubscriptionNode(server.link);
         if (!parsed.config || parsed.capability !== 'supported') {
-            return { id: server.id, name: server.name, status: parsed.capability, errorCode: parsed.capability === 'invalid' ? 'invalid_link' : 'unsupported', errorMessage: parsed.error || req.t('Конфигурация не поддерживается') };
+            return { id: server.id, name: server.name, status: parsed.capability, errorCode: parsed.capability === 'invalid' ? 'invalid_link' : 'unsupported', errorMessage: parsed.error || t('Конфигурация не поддерживается') };
         }
-        const result = await manualVpnChecker.check({ normalized_config_json: JSON.stringify(parsed.config) });
+        const options = timeoutMs
+            ? { config: { ...manualVpnChecker.config, deadlineMode: 'explicit', deadlineMs: timeoutMs,
+                fullProbeTimeoutMs: Math.min(Number(manualVpnChecker.config.fullProbeTimeoutMs) || timeoutMs, timeoutMs) } }
+            : undefined;
+        const result = await manualVpnChecker.check({ normalized_config_json: JSON.stringify(parsed.config) }, options);
         return { id: server.id, name: server.name, status: result.status, latency_ms: result.latencyMs ?? null, target_id: result.targetId ?? null,
             errorCode: result.errorCode ?? null, errorMessage: result.errorMessage ?? null, errorDetail: result.errorDetail ?? null };
     } catch (error) {
-        return { id: server.id, name: server.name, status: 'runner_error', latency_ms: null, errorCode: 'runner_error', errorMessage: error.message || req.t('Не удалось выполнить VPN-проверку.') };
+        return { id: server.id, name: server.name, status: 'runner_error', latency_ms: null, errorCode: 'runner_error', errorMessage: error.message || t('Не удалось выполнить VPN-проверку.') };
     }
 }
 
 app.post('/api/servers/check', requireAuth, requireCsrf, async (req, res) => {
-    const servers = dbAll('SELECT * FROM servers WHERE is_active = 1');
-    const results = [];
-    for (const server of servers) results.push(await checkManualServer(server));
-    res.json({ results });
+    const servers = dbAll('SELECT * FROM servers WHERE is_active = 1 ORDER BY sort_order ASC, created_at DESC, id DESC');
+    res.status(200);
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+    let clientClosed = false;
+    res.on('close', () => { if (!res.writableEnded) clientClosed = true; });
+    const send = payload => { if (!clientClosed && !res.writableEnded) res.write(`${JSON.stringify(payload)}\n`); };
+    send({ type: 'start', total: servers.length, ids: servers.map(server => server.id) });
+
+    const concurrency = Math.max(1, Math.min(Number(manualVpnChecker.config.concurrency) || 4, 4, servers.length || 1));
+    const timeoutMs = Math.min(Number(manualVpnChecker.config.fullProbeTimeoutMs) || MANUAL_CHECK_ALL_TIMEOUT_MS, MANUAL_CHECK_ALL_TIMEOUT_MS);
+    let nextIndex = 0;
+    let completed = 0;
+    const worker = async () => {
+        while (!clientClosed) {
+            const index = nextIndex++;
+            if (index >= servers.length) return;
+            const result = await checkManualServer(servers[index], req.t, { timeoutMs });
+            completed += 1;
+            send({ type: 'result', result, completed, total: servers.length });
+        }
+    };
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    send({ type: 'done', total: servers.length, completed });
+    if (!res.writableEnded) res.end();
 });
 
 app.post('/api/servers/:id/check', requireAuth, requireCsrf, async (req, res) => {
     const server = dbGet('SELECT * FROM servers WHERE id = ?', [req.params.id]);
     if (!server) return res.status(404).json({ error: req.t('Сервер не найден') });
-    res.json(await checkManualServer(server));
+    res.json(await checkManualServer(server, req.t));
 });
 
 async function startServer() {

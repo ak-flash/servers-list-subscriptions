@@ -117,7 +117,7 @@ test('Hysteria2 subscription links are parsed', () => {
   assert.equal(built.outbounds[0].protocol, 'hysteria');
   assert.equal(built.outbounds[0].streamSettings.network, 'hysteria');
   assert.deepEqual(built.outbounds[0].settings, { version: 2, address: '80.90.189.93', port: 443 });
-  assert.deepEqual(built.outbounds[0].streamSettings.hysteriaSettings, { auth: parsed.nodes[0].config.password });
+  assert.deepEqual(built.outbounds[0].streamSettings.hysteriaSettings, { version: 2, auth: parsed.nodes[0].config.password });
 });
 
 test('hy2:// alias is parsed as Hysteria2 with its original password and options', () => {
@@ -134,7 +134,7 @@ test('hy2:// alias is parsed as Hysteria2 with its original password and options
   assert.deepEqual(node.config.alpn, ['h3']);
   const built = buildXrayConfig(node.config, 'backup2.ak-vps.ru', 12000, { user: 'test', password: 'test' });
   assert.equal(built.outbounds[0].protocol, 'hysteria');
-  assert.deepEqual(built.outbounds[0].streamSettings.hysteriaSettings, { auth: '5опароап6' });
+  assert.deepEqual(built.outbounds[0].streamSettings.hysteriaSettings, { version: 2, auth: '5опароап6' });
   assert.deepEqual(built.outbounds[0].streamSettings.tlsSettings.alpn, ['h3']);
 });
 

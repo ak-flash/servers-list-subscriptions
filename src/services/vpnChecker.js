@@ -416,6 +416,8 @@ class VpnChecker {
     const started = performance.now();
     let directory;
     let child;
+    let startupOutput = '';
+    let spawnErrorDetail = null;
     let networkStarted = false;
     const token = crypto.randomUUID();
     this.active.set(token, { controller, children: [] });
@@ -452,16 +454,19 @@ class VpnChecker {
         const xrayConfig = buildXrayConfig(parsed, address.address, port, credentials, this.ca, chainedProxy);
         if (this.diagnostic) xrayConfig.log.loglevel = 'debug';
         await fs.promises.writeFile(filename, JSON.stringify(xrayConfig), { mode: 0o600 });
+        startupOutput = '';
+        spawnErrorDetail = null;
         child = spawn(config.xrayPath, ['run', '-c', filename], {
           cwd: directory, shell: false, windowsHide: true, detached: process.platform === 'linux',
           env: cleanEnvironment(directory), stdio: ['ignore', 'pipe', 'pipe']
         });
         this.active.get(token).children.push(child);
-        child.on('error', error => { child.spawnError = true; child.spawnErrorDetail = error.code || error.message; });
+        child.on('error', error => { child.spawnError = true; child.spawnErrorDetail = error.code || error.message; spawnErrorDetail = child.spawnErrorDetail; });
         const inspect = data => {
           const text = data.toString();
           if (/address already in use|Only one usage of each socket/i.test(text)) child.portConflict = true;
           child.startupOutput = `${child.startupOutput || ''}${text}`.slice(-2048);
+          startupOutput = child.startupOutput;
           if (this.diagnostic) this.diagnostic(startupDetail(text));
         };
         child.stdout.on('data', inspect);
@@ -516,7 +521,7 @@ class VpnChecker {
       else if (safe.code === 'dns_error' || (safe.code === 'probe_timeout' && networkStarted)) status = 'offline';
       else if (safe.code === 'probe_timeout') safe.code = 'xray_start';
       const errorDetail = ['xray_start', 'xray_exit'].includes(safe.code)
-        ? startupDetail(child?.startupOutput) || child?.spawnErrorDetail || null
+        ? startupDetail(startupOutput) || spawnErrorDetail || null
         : null;
       return { profile: 'full', status, errorCode: safe.code, errorMessage: safe.message, errorDetail, attempts: [], durationMs: performance.now() - started,
         ...(fast && !fast.skipped ? { fast } : {}) };

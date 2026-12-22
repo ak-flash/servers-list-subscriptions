@@ -91,7 +91,7 @@ function buildXrayConfig(node, address, port, credentials, certificateAuthority,
     const tlsSettings = { serverName: node.sni, ...(node.insecure ? { allowInsecure: true } : {}) };
     if (node.fingerprint) tlsSettings.fingerprint = node.fingerprint;
     if (node.alpn?.length) tlsSettings.alpn = node.alpn;
-    const streamSettings = { network: 'hysteria', security: 'tls', tlsSettings, hysteriaSettings: { auth: node.password } };
+    const streamSettings = { network: 'hysteria', security: 'tls', tlsSettings, hysteriaSettings: { version: 2, auth: node.password } };
     const outbounds = [{ tag: 'probe-vpn', protocol: 'hysteria', settings: { version: 2, address, port: node.port }, streamSettings }];
     if (httpProxy) {
       const proxyOutbound = buildHttpProxyOutbound(httpProxy);

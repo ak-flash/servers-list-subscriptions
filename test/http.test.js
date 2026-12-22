@@ -147,7 +147,7 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.equal(serverAssign.status, 302);
   assert.equal(serverAssign.headers.get('location'), '/admin?tab=servers&assigned=1');
   const serversPage = await (await request('/admin?tab=servers', { headers: { cookie } })).text();
-  assert.ok(serversPage.includes(`action="/admin/servers/${manualServer.id}/assign-all"`));
+  assert.ok(!serversPage.includes(`action="/admin/servers/${manualServer.id}/assign-all"`));
   assert.ok(serversPage.includes('data-server-sort-list="desktop"'));
   assert.ok(serversPage.includes('data-server-sort-list="mobile"'));
   assert.ok(serversPage.includes('data-sort-handle'));
@@ -162,6 +162,7 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   assert.deepEqual(manualAssignments(), firstManualAssignments);
   const displayForm = await (await request(`/admin/servers/${manualServer.id}/edit`, { headers: { cookie } })).text();
   assert.match(displayForm, /name="traffic_display"/);
+  assert.ok(displayForm.includes(`action="/admin/servers/${manualServer.id}/assign-all"`));
   const displayUpdate = await post(`/admin/servers/${manualServer.id}`, { _csrf: csrf, traffic_limit: '10', traffic_display: 'remaining', is_active: '1' }, cookie);
   assert.equal(displayUpdate.status, 302);
   assert.equal(db.get('SELECT traffic_display FROM servers WHERE id = ?', [manualServer.id]).traffic_display, 'remaining');
@@ -276,6 +277,34 @@ test('HTTP end-to-end: admin CRUD/jobs/CSRF, source-only assignments, Base64/JSO
   const orderedJson = await (await request('/join/u/json')).json();
   assert.deepEqual(orderedJson.servers.slice(0, 3).map(server => server.host),
     ['original.example.com', 'backup2.ak-vps.ru', 'manual.example.com']);
+  const originalCheck = scheduler.checker.check;
+  const bulkChecks = [];
+  scheduler.checker.check = async (node, options) => {
+    const parsedNode = JSON.parse(node.normalized_config_json);
+    bulkChecks.push({ host: parsedNode.host, options });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return { status: 'healthy', latencyMs: 30, targetId: 'primary', errorCode: null, errorMessage: null };
+  };
+  db.run('UPDATE servers SET is_active = 0 WHERE id = ?', [originalServer.id]);
+  try {
+    const bulkResponse = await request('/api/servers/check', { method: 'POST', headers: { cookie, 'x-csrf-token': csrf } });
+    assert.equal(bulkResponse.status, 200);
+    assert.match(bulkResponse.headers.get('content-type'), /application\/x-ndjson/);
+    const events = (await bulkResponse.text()).trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(events[0].type, 'start');
+    assert.equal(events[0].total, 2);
+    assert.deepEqual(new Set(events[0].ids), new Set([manualServer.id, hy2Server.id]));
+    const streamedResults = events.filter(event => event.type === 'result');
+    assert.equal(streamedResults.length, 2);
+    assert.ok(streamedResults.every(event => event.result.status === 'healthy' && event.total === 2));
+    assert.deepEqual(events.at(-1), { type: 'done', total: 2, completed: 2 });
+    assert.equal(bulkChecks.length, 2);
+    assert.ok(bulkChecks.every(check => !check.host.includes('original.example.com')));
+    assert.ok(bulkChecks.every(check => check.options.config.deadlineMs <= 10000));
+  } finally {
+    scheduler.checker.check = originalCheck;
+    db.run('UPDATE servers SET is_active = 1 WHERE id = ?', [originalServer.id]);
+  }
   db.run("UPDATE users SET is_active = 0 WHERE id = 'u'");
   for (const suffix of ['', '/json', '/happ', '/happ.json', '/qr', '/qr-img']) assert.equal((await request(`/join/u${suffix}`)).status, 404);
 });
